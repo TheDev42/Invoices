@@ -305,3 +305,17 @@ input[type="file"]::file-selector-button {
   background: var(--surface-2); color: var(--ink); border: 1px solid var(--line);
 }
 input[type="file"]::file-selector-button:hover { border-color: var(--line-strong); }
+
+/* ---- add existing invoice: PDF drop-in and auto-fill ---- */
+.dropzone { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px; border: 1.5px dashed var(--line-strong); border-radius: 10px; background: var(--surface-2); }
+.drop-card.over .dropzone { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.extract-status { display: grid; gap: 8px; margin-top: 12px; }
+.extract-status .notice { margin: 0; }
+.notice.ok { background: color-mix(in srgb, var(--good) 14%, transparent); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+.field.needs input, .field.needs textarea, tr.needs input { border-color: var(--warning); box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 30%, transparent); }
+.field.needs label, tr.needs th { color: var(--warning); }
+.field.needs label::after, tr.needs th label::after { content: " – please fill in"; font-weight: 500; }
+.field.filled input, .field.filled textarea, tr.filled input { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
+.sidebar-search { padding: 0 12px 12px; }
+.sidebar-search input { width: 100%; }
+.inv-name { font-weight: 600; }

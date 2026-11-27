@@ -16,7 +16,7 @@
 <table class="data">
   <thead><tr>
     {% if show_kind %}<th>Type</th>{% endif %}
-    <th>Invoice</th><th>Client</th><th class="hide-sm">Date</th><th class="hide-sm">Due</th>
+    <th>Invoice</th><th>Name / client</th><th class="hide-sm">Date</th><th class="hide-sm">Due</th>
     <th class="num">Total</th><th>Status</th><th class="hide-sm">Tags</th><th></th>
   </tr></thead>
   <tbody>
@@ -26,14 +26,17 @@
       {% if show_kind %}<td>{{ cfg.types[inv.kind].label }}</td>{% endif %}
       <td><a class="ref" href="{{ url_for('invoice_view', inv_id=inv.id) }}">{{ inv.ref or ('#' ~ inv.number) }}</a>
         <div class="cell-sub">#{{ inv.number }}</div></td>
-      <td><div class="cell-main">{{ inv.client or '—' }}</div>
-        {% if inv.data.manual %}<div class="cell-sub">Added manually</div>{% endif %}</td>
+      <td>{% if inv.data.name %}<div class="cell-main inv-name">{{ inv.data.name }}</div>
+        <div class="cell-sub">{{ inv.client or '—' }}{{ ' · added manually' if inv.data.manual }}</div>
+        {% else %}<div class="cell-main">{{ inv.client or '—' }}</div>
+        {% if inv.data.manual %}<div class="cell-sub">Added manually</div>{% endif %}{% endif %}</td>
       <td class="hide-sm">{{ fmt_date(inv.inv_date, g.date_format) }}</td>
       <td class="hide-sm">{{ fmt_date(inv.due_date, g.date_format) if inv.due_date else '—' }}</td>
       <td class="num"><strong>{{ fmt_money(Decimal(inv.total), g.currency) }}</strong></td>
       <td>{{ status_badge(inv) }}</td>
       <td class="hide-sm">{{ tag_chips(inv) }}</td>
       <td class="num nowrap">
+        <a class="btn ghost small" href="{{ url_for('invoice_edit', inv_id=inv.id) }}">Edit</a>
         {% if not inv.data.manual or inv.data.has_pdf %}
         <a class="btn ghost small" href="{{ url_for('invoice_pdf', inv_id=inv.id, download=1) }}">PDF</a>
         {% endif %}

@@ -5,7 +5,7 @@
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('invoice_list', kind=kind) }}">{{ cfg.types[kind].label }}</a> / {{ inv.ref or ('#' ~ inv.number) }}</div>
 <div class="page-head">
-  <div><h1>{{ inv.client or 'Invoice' }} <small>#{{ inv.number }} · <span class="ref">{{ inv.ref }}</span></small></h1>
+  <div><h1>{{ inv.data.name or inv.client or 'Invoice' }} <small>#{{ inv.number }} · <span class="ref">{{ inv.ref }}</span></small></h1>
     <div class="sub">{{ status_badge(inv) }} {{ tag_chips(inv) }}</div></div>
   <div class="actions">
     {% set has_pdf = not inv.data.manual or inv.data.has_pdf %}
@@ -29,6 +29,7 @@
     <section class="card">
       <h2>Details</h2>
       <dl class="dl">
+        {% if inv.data.name %}<dt>Name</dt><dd>{{ inv.data.name }}</dd>{% endif %}
         <dt>Client</dt><dd>{{ inv.client or '—' }}</dd>
         {% if inv.data.manual %}<dt>Source</dt><dd>Added manually{{ '' if inv.data.has_pdf else ' · no PDF attached' }}</dd>
         {% if inv.data.description %}<dt>For</dt><dd style="white-space: pre-wrap">{{ inv.data.description }}</dd>{% endif %}{% endif %}

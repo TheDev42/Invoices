@@ -25,6 +25,13 @@ out automatically and the PDF is laid out for you.
 - Tags such as *Needs Dispatch*, *Dispatched*, *Returned* - add your own
 - Search and filter past invoices; dashboard with outstanding totals and things that need attention
 - Duplicate an old invoice to start a new one
+- Add invoices made outside the app: drop in the PDF and the number, reference, date,
+  client, amounts and item lines are read from it (text PDFs only, not scans). Anything
+  it can't read is highlighted for you to fill in. Import a whole folder at once - any
+  with missing details are tagged *Needs details*. Adding old invoices never moves the
+  next invoice number on.
+- Give any invoice your own name and find it with the search box in the sidebar, which
+  also searches the text of attached PDFs
 - Every label, footer text, default value and logo is editable in Settings
 - Each saved invoice keeps a copy of the business details it was made with, so
   changing settings later never alters old invoices (unless you tick the option to update one)

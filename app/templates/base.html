@@ -32,6 +32,9 @@
       </button>
     </div>
     <div class="sidebar-panel" id="sidebar-panel">
+      <form class="sidebar-search" action="{{ url_for('search') }}" method="get" role="search">
+        <input type="search" name="q" value="{{ q if path == '/search' else '' }}" placeholder="Search all invoices…" aria-label="Search all invoices">
+      </form>
       <nav id="nav">
         <div class="nav-section">
           <div class="nav-section-title">Overview</div>

@@ -19,6 +19,9 @@
   <section class="card">
     <h2>Invoice</h2>
     <div class="form-grid">
+      <div class="field wide"><label for="f-name">Name</label>
+        <input id="f-name" name="name" value="{{ data.name or '' }}" placeholder="e.g. Victoria Halls smoke machine June">
+        <span class="hint">Your own name for it, to find it again in search. Not printed on the PDF.</span></div>
       <div class="field"><label for="f-title">Invoice title</label><input id="f-title" name="title" value="{{ data.title }}"></div>
       <div class="field"><label for="f-number">Invoice number</label><input id="f-number" name="number" type="number" min="0" value="{{ data.number }}" required></div>
       <div class="field"><label for="f-ref">{{ labels['info.our_ref']|nice }}</label><input id="f-ref" name="ref" value="{{ data.ref }}" class="mono"></div>

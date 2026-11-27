@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import hmac
 import io
 import json
@@ -10,10 +11,11 @@ import tempfile
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from flask import (Flask, Response, abort, flash, redirect, render_template, request,
+from flask import (Flask, Response, abort, flash, jsonify, redirect, render_template, request,
                    send_file, session, url_for)
 
 from . import db
+from .extract import extract
 from .calc import client_name, compute, due_date, fmt_date, fmt_money, money
 from .kinds import AUTO_INFO, KIND_ORDER, KINDS, merge_config
 from .pdf import render
@@ -39,10 +41,11 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("SECURE_COOKIES", "0") == "1",
     PERMANENT_SESSION_LIFETIME=timedelta(days=30),
-    MAX_CONTENT_LENGTH=10 * 1024 * 1024,
+    MAX_CONTENT_LENGTH=100 * 1024 * 1024,   # room for importing a batch of old PDFs
 )
 APP_USERNAME = os.environ.get("APP_USERNAME", "admin")
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
+NEEDS_DETAILS = "Needs details"
 
 db.init_db()
 
@@ -123,6 +126,7 @@ def form_to_data(kind):
         "ref": f.get("ref", "").strip(),
         "inv_date": f.get("inv_date") or date.today().isoformat(),
         "title": f.get("title", "").strip(),
+        "name": f.get("name", "").strip(),
         "filename": f.get("filename", "").strip(),
         "extra": f.get("extra", "").strip(),
     }
@@ -157,6 +161,7 @@ def blank_data(kind, cfg, source=None):
         "ref": next_ref(tcfg),
         "inv_date": date.today().isoformat(),
         "filename": "",
+        "name": "",
         "title": (source or {}).get("title") or tcfg.get("title", "INVOICE"),
     })
     data.setdefault("items", [])
@@ -182,6 +187,7 @@ def manual_form_data(kind):
         number = 0
     return {
         "manual": True,
+        "name": f.get("name", "").strip(),
         "number": number,
         "ref": f.get("ref", "").strip(),
         "inv_date": f.get("inv_date") or date.today().isoformat(),
@@ -193,6 +199,53 @@ def manual_form_data(kind):
         "filename": f.get("filename", "").strip(),
         "items": [],
     }
+
+
+def manual_missing(data):
+    """Boxes a manually added invoice still needs filling in."""
+    missing = []
+    if not data.get("number"):
+        missing.append("number")
+    if not data.get("inv_date"):
+        missing.append("inv_date")
+    if not (data.get("client") or "").strip():
+        missing.append("client")
+    if money(data.get("subtotal")) is None:
+        missing.append("subtotal")
+    return missing
+
+
+def fill_from_pdf(kind, data, content, cfg, overwrite=False):
+    """Copy what can be read from the PDF into data. Returns the extraction result."""
+    result = extract(content, kind, cfg)
+    for key, value in result["fields"].items():
+        if key in ("total_on_pdf", "address"):
+            continue
+        if overwrite or not data.get(key):
+            data[key] = value
+    if result["fields"].get("address"):
+        data["address"] = result["fields"]["address"]
+    data["pdf_sha256"] = hashlib.sha256(content).hexdigest()
+    if result["text"]:
+        data["pdf_text"] = re.sub(r"\s+", " ", result["text"]).strip()[:30000]
+    return result
+
+
+def find_existing(kind, ref, number=None, inv_date=None, exclude_id=None, digest=None):
+    """An invoice that is the same as this one: the identical PDF, or the same
+    reference, number and date (refs alone get copied between old invoices)."""
+    conn = db.connect()
+    try:
+        rows = conn.execute("SELECT id, ref, number, inv_date, data FROM invoices "
+                            "WHERE kind=? AND id!=?", (kind, exclude_id or -1)).fetchall()
+    finally:
+        conn.close()
+    for row in rows:
+        if digest and json.loads(row["data"]).get("pdf_sha256") == digest:
+            return row["id"]
+        if (row["ref"] or "") == (ref or "") and row["number"] == (number or 0)                 and (row["inv_date"] or "") == (inv_date or ""):
+            return row["id"]
+    return None
 
 
 def read_pdf_upload():
@@ -239,12 +292,14 @@ def save_invoice(kind, data, inv_id=None, refresh_profile=False, status=None, pd
                 f"INSERT INTO invoices ({cols}) VALUES ({', '.join('?' * len(fields))})",
                 list(fields.values()))
             inv_id = cur.lastrowid
-            # move the counters on past whatever was used
-            tcfg["next_number"] = max(int(tcfg.get("next_number") or 1), data["number"] + 1)
-            n = ref_number(tcfg, data["ref"])
-            if n is not None:
-                tcfg["next_ref"] = max(int(tcfg.get("next_ref") or 1), n + 1)
-            db.save_config(cfg, conn)
+            # move the counters on past whatever was used (not for old invoices added
+            # by hand - their numbers are often out of order or mistyped)
+            if not data.get("manual"):
+                tcfg["next_number"] = max(int(tcfg.get("next_number") or 1), data["number"] + 1)
+                n = ref_number(tcfg, data["ref"])
+                if n is not None:
+                    tcfg["next_ref"] = max(int(tcfg.get("next_ref") or 1), n + 1)
+                db.save_config(cfg, conn)
         else:
             sets = ", ".join(f"{k}=?" for k in fields)
             conn.execute(f"UPDATE invoices SET {sets} WHERE id=?", [*fields.values(), inv_id])
@@ -259,6 +314,15 @@ def save_invoice(kind, data, inv_id=None, refresh_profile=False, status=None, pd
         if data.get("manual") and data.get("has_pdf") != has_pdf:
             data["has_pdf"] = has_pdf
             conn.execute("UPDATE invoices SET data=? WHERE id=?", (json.dumps(data), inv_id))
+        if data.get("manual"):
+            # keep the "Needs details" tag in step with what's still blank
+            tags = json.loads(conn.execute("SELECT tags FROM invoices WHERE id=?",
+                                           (inv_id,)).fetchone()["tags"])
+            wanted = [t for t in tags if t != NEEDS_DETAILS]
+            if manual_missing(data):
+                wanted.append(NEEDS_DETAILS)
+            if wanted != tags:
+                conn.execute("UPDATE invoices SET tags=? WHERE id=?", (json.dumps(wanted), inv_id))
     return inv_id
 
 
@@ -387,6 +451,19 @@ def dashboard():
                            attention=attention)
 
 
+def matches(inv, q):
+    return q in json.dumps(inv["data"], ensure_ascii=False).lower() or q in inv["notes"].lower() \
+        or q in (inv["client"] or "").lower() or q in " ".join(inv["tags"]).lower()
+
+
+@app.route("/search")
+def search():
+    q = request.args.get("q", "").strip()
+    results = [i for i in all_invoices() if matches(i, q.lower())] if q else []
+    results.sort(key=lambda i: (i["inv_date"] or "", i["id"]), reverse=True)
+    return render_template("search.html", q=q, results=results)
+
+
 @app.route("/<kind>/")
 def invoice_list(kind):
     kind_or_404(kind)
@@ -402,8 +479,7 @@ def invoice_list(kind):
     if tag:
         invoices = [i for i in invoices if tag in i["tags"]]
     if q:
-        invoices = [i for i in invoices
-                    if q in json.dumps(i["data"]).lower() or q in i["notes"].lower()]
+        invoices = [i for i in invoices if matches(i, q)]
     used_tags = sorted({t for i in all_invoices(kind) for t in i["tags"]})
     return render_template("list.html", kind=kind, invoices=invoices,
                            summary=summarise(invoices), status=status, tag=tag,
@@ -440,7 +516,12 @@ def invoice_add(kind):
         if pdf is False:
             flash("That file isn't a PDF - the invoice wasn't saved.", "warn")
             return render_template("manual.html", kind=kind, data=data, inv=None,
-                                   st=status_from_form())
+                                   st=status_from_form(), missing=[])
+        if pdf:
+            fill_from_pdf(kind, data, pdf[1], cfg)     # only fills boxes left blank
+        if manual_missing(data):
+            flash("Saved, but some details are still blank - it's tagged "
+                  f"\"{NEEDS_DETAILS}\" until you fill them in.", "warn")
         duplicate_number_warning(kind, data["number"])
         inv_id = save_invoice(kind, data, status=status_from_form(), pdf=pdf)
         flash("Invoice added.", "ok")
@@ -450,8 +531,88 @@ def invoice_add(kind):
     tcfg = cfg["types"][kind]
     data = {"number": tcfg.get("next_number", 1), "ref": next_ref(tcfg),
             "inv_date": date.today().isoformat()}
-    return render_template("manual.html", kind=kind, data=data, inv=None,
+    return render_template("manual.html", kind=kind, data=data, inv=None, missing=[],
                            st={"status": "Sent", "paid_date": None, "tags": [], "notes": ""})
+
+
+@app.route("/<kind>/extract", methods=["POST"])
+def invoice_extract(kind):
+    """Read an uploaded PDF and return what was found, for filling in the form."""
+    kind_or_404(kind)
+    pdf = read_pdf_upload()
+    if not pdf:
+        return jsonify(error="That file isn't a PDF."), 400
+    cfg = db.load_config()
+    result = extract(pdf[1], kind, cfg)
+    fields = result["fields"]
+    if fields.get("inv_date"):
+        fields["due_date"] = due_date(cfg["types"][kind], {"inv_date": fields["inv_date"]}) or ""
+    existing = find_existing(kind, fields.get("ref"), fields.get("number"), fields.get("inv_date"),
+                             request.form.get("inv_id", type=int),
+                             hashlib.sha256(pdf[1]).hexdigest())
+    guess = result["kind_guess"]
+    return jsonify(
+        fields={k: v for k, v in fields.items() if k != "address"},
+        missing=result["missing"],
+        warnings=result["warnings"],
+        kind_guess=guess if guess and guess != kind else None,
+        kind_guess_label=cfg["types"][guess]["label"] if guess and guess != kind else None,
+        kind_guess_url=url_for("invoice_add", kind=guess) if guess and guess != kind else None,
+        existing_url=url_for("invoice_view", inv_id=existing) if existing else None,
+    )
+
+
+@app.route("/<kind>/import", methods=["POST"])
+def invoice_import(kind):
+    """Add a batch of old invoice PDFs at once, reading the details from each."""
+    kind_or_404(kind)
+    cfg = db.load_config()
+    st = status_from_form("Sent")
+    added, incomplete, skipped = [], 0, []
+    files = [f for f in request.files.getlist("pdfs") if f and f.filename]
+    if not files:
+        flash("Choose one or more PDF files to import.", "warn")
+        return redirect(url_for("invoice_add", kind=kind))
+    for upload in sorted(files, key=lambda u: u.filename):
+        content = upload.read()
+        name = os.path.basename(upload.filename)
+        if not content.startswith(b"%PDF"):
+            skipped.append(f"{name} (not a PDF)")
+            continue
+        data = {"manual": True, "name": "", "number": 0, "ref": "", "inv_date": "",
+                "due_date": "", "client": "", "description": "", "subtotal": "", "extra": "",
+                "filename": "", "items": []}
+        result = fill_from_pdf(kind, data, content, cfg)
+        guess = result["kind_guess"]
+        if guess and guess != kind:
+            skipped.append(f"{name} (looks like a {cfg['types'][guess]['label']} invoice - "
+                           f"import it there)")
+            continue
+        if find_existing(kind, data["ref"], data["number"], data["inv_date"],
+                         digest=data["pdf_sha256"]):
+            skipped.append(f"{name} (already in the app)")
+            continue
+        if data["inv_date"]:
+            data["due_date"] = due_date(cfg["types"][kind], data) or ""
+        else:
+            data["inv_date"] = ""
+        this_st = dict(st, tags=list(st["tags"]))
+        if this_st["status"] == "Paid":
+            this_st["paid_date"] = data["inv_date"] or date.today().isoformat()
+        save_invoice(kind, data, status=this_st, pdf=(name, content))
+        added.append(name)
+        if manual_missing(data):
+            incomplete += 1
+    if added:
+        msg = f"Imported {len(added)} invoice{'s' if len(added) != 1 else ''}."
+        if incomplete:
+            msg += f" {incomplete} need details filling in - they're tagged \"{NEEDS_DETAILS}\"."
+        flash(msg, "ok")
+    for s_ in skipped:
+        flash("Skipped " + s_, "warn")
+    if incomplete:
+        return redirect(url_for("invoice_list", kind=kind, tag=NEEDS_DETAILS))
+    return redirect(url_for("invoice_list", kind=kind))
 
 
 @app.route("/invoice/<int:inv_id>/edit", methods=["GET", "POST"])
@@ -464,12 +625,18 @@ def invoice_edit(inv_id):
             if pdf is False:
                 flash("That file isn't a PDF - nothing was changed.", "warn")
                 return redirect(url_for("invoice_edit", inv_id=inv_id))
+            for key in ("pdf_text", "address", "pdf_sha256"):
+                if key in inv["data"]:
+                    data[key] = inv["data"][key]
+            if pdf:
+                fill_from_pdf(inv["kind"], data, pdf[1], db.load_config())
             duplicate_number_warning(inv["kind"], data["number"], inv_id)
             save_invoice(inv["kind"], data, inv_id, pdf=pdf,
                          remove_pdf=bool(request.form.get("remove_pdf")) and not pdf)
             flash("Invoice updated.", "ok")
             return redirect(url_for("invoice_view", inv_id=inv_id))
-        return render_template("manual.html", kind=inv["kind"], data=inv["data"], inv=inv, st=None)
+        return render_template("manual.html", kind=inv["kind"], data=inv["data"], inv=inv, st=None,
+                               missing=manual_missing(inv["data"]))
     if request.method == "POST":
         data = form_to_data(inv["kind"])
         duplicate_number_warning(inv["kind"], data["number"], inv_id)
