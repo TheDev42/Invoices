@@ -172,7 +172,7 @@ input.invalid { border-color: var(--critical); background: color-mix(in srgb, va
 a.kpi:hover { text-decoration: none; border-color: var(--accent); }
 .kpi .label { color: var(--ink-2); font-size: .82rem; font-weight: 500; display: flex; align-items: center; gap: 6px; order: 2; margin-top: 4px; }
 .kpi .value { font-size: 1.75rem; font-weight: 700; line-height: 1.15; order: 1; }
-.kpi .note { color: var(--ink-2); font-size: .78rem; order: 3; }
+.kpi .note { color: var(--ink-2); font-size: .95rem; font-weight: 600; order: 3; margin-top: 2px; }
 .kpi .dot { width: 9px; height: 9px; border-radius: 3px; background: var(--c, var(--muted)); flex: none; }
 
 /* ---------- tables ---------- */
@@ -319,3 +319,11 @@ input[type="file"]::file-selector-button:hover { border-color: var(--line-strong
 .sidebar-search { padding: 0 12px 12px; }
 .sidebar-search input { width: 100%; }
 .inv-name { font-weight: 600; }
+
+/* ---- item suggestions (3 rows visible, then scroll) ---- */
+.suggest { position: fixed; z-index: 60; max-height: calc(3 * 44px + 2px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow), 0 8px 24px rgba(0,0,0,.25); }
+.suggest-opt { height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; cursor: pointer; border-bottom: 1px solid var(--line); }
+.suggest-opt:last-child { border-bottom: 0; }
+.suggest-opt span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest-opt:hover, .suggest-opt.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.suggest-price { color: var(--ink-2); font-size: .85rem; white-space: nowrap; font-variant-numeric: tabular-nums; }

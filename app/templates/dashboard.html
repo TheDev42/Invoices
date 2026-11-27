@@ -18,13 +18,20 @@
 {% endif %}
 
 {% set colours = {'hire': 'var(--s1)', 'sales': 'var(--s2)', 'work': 'var(--s3)'} %}
+{% set total_paid = sections.values()|sum(attribute='paid') %}
+{% set total_out = sections.values()|sum(attribute='outstanding') %}
 <div class="kpis">
+  <div class="kpi" style="--c: var(--good)">
+    <span class="value">{{ fmt_money(total_paid, cur) }}</span>
+    <span class="label"><span class="dot"></span>Paid in total</span>
+    <span class="note">{{ fmt_money(total_out, cur) }} still to come in</span>
+  </div>
   {% for k in KIND_ORDER %}
   {% set s = sections[k] %}
-  <a class="kpi" href="{{ url_for('invoice_list', kind=k, status='Unpaid') }}" style="--c: {{ colours[k] }}">
-    <span class="value">{{ fmt_money(s.outstanding, cur) }}</span>
-    <span class="label"><span class="dot"></span>{{ cfg.types[k].label }} outstanding</span>
-    <span class="note">{{ s.count }} invoice{{ '' if s.count == 1 else 's' }} · {{ fmt_money(s.paid, cur) }} paid</span>
+  <a class="kpi" href="{{ url_for('invoice_list', kind=k, status='Paid') }}" style="--c: {{ colours[k] }}">
+    <span class="value">{{ fmt_money(s.paid, cur) }}</span>
+    <span class="label"><span class="dot"></span>{{ cfg.types[k].label }} paid</span>
+    <span class="note">{{ fmt_money(s.outstanding, cur) }} outstanding · {{ s.count }} invoice{{ '' if s.count == 1 else 's' }}</span>
   </a>
   {% endfor %}
   {% set overdue = sections.values()|sum(attribute='overdue') %}

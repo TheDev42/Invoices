@@ -326,6 +326,68 @@ def save_invoice(kind, data, inv_id=None, refresh_profile=False, status=None, pd
     return inv_id
 
 
+_MONEY_PART = re.compile(r"^-?[£$€]\s?-?[\d,]+(?:\.\d+)?$")
+_NUM_PART = re.compile(r"^\d+(?:\.\d+)?$")
+_DATEISH = re.compile(r"\d{1,2}/\d{1,2}(/\d{2,4})?")
+
+
+def _parse_described_line(line):
+    """Best-effort (name, price) from an item line read off an imported PDF,
+    e.g. '3 · 20m 2.5mm 16a cable · £53 · £159' -> ('20m 2.5mm 16a cable', '53.00')."""
+    parts = [p.strip() for p in line.split(" · ") if p.strip()]
+    texts = [p for p in parts if re.search(r"[A-Za-z]", p) and not _MONEY_PART.match(p)
+             and not _DATEISH.search(p)]
+    if not texts:
+        return None, None
+    name = max(texts, key=len)
+    monies = [money(p) for p in parts if _MONEY_PART.match(p)]
+    qtys = [p for p in parts if _NUM_PART.match(p)]
+    price = None
+    if len(monies) >= 2:
+        price = monies[0]
+    elif len(monies) == 1:
+        price = monies[0]
+        if qtys and Decimal(qtys[0]) not in (0, 1):
+            price = (monies[0] / Decimal(qtys[0])).quantize(Decimal("0.01"))
+    return name, (str(price) if price is not None else "")
+
+
+def item_suggestions(kind):
+    """Items used on earlier invoices of this type, most recent first, one per name."""
+    spec = KINDS[kind]
+    keys = [c[0] for c in spec["columns"]]
+    main = "item" if "item" in keys else "comment"
+    # copy what describes the item; leave quantities and dates to be typed each time
+    copy_keys = [c[0] for c in spec["columns"]
+                 if c[2] not in ("calc", "qty", "date") and c[0] != "dates"]
+    seen, out = set(), []
+    conn = db.connect()
+    try:
+        rows = conn.execute("SELECT data FROM invoices WHERE kind=? "
+                            "ORDER BY inv_date DESC, id DESC", (kind,)).fetchall()
+    finally:
+        conn.close()
+    for row in rows:
+        data = json.loads(row["data"])
+        found = []
+        if data.get("manual"):
+            for line in (data.get("description") or "").splitlines():
+                name, price = _parse_described_line(line)
+                if name:
+                    found.append({main: name, "price": price})
+        else:
+            for item in data.get("items", []):
+                if (item.get(main) or "").strip():
+                    found.append({k: item.get(k, "") for k in copy_keys})
+        for item in found:
+            key = item[main].strip().lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(item)
+    return {"main": main, "items": out[:2000]}
+
+
 def duplicate_number_warning(kind, number, exclude_id=None):
     conn = db.connect()
     try:
@@ -502,7 +564,7 @@ def invoice_new(kind):
         if src and src["kind"] == kind and not src["data"].get("manual"):
             source = src["data"]
     return render_template("form.html", kind=kind, data=blank_data(kind, cfg, source),
-                           inv=None)
+                           inv=None, suggestions=item_suggestions(kind))
 
 
 @app.route("/<kind>/add", methods=["GET", "POST"])
@@ -643,7 +705,8 @@ def invoice_edit(inv_id):
         save_invoice(inv["kind"], data, inv_id, bool(request.form.get("refresh_profile")))
         flash("Invoice updated.", "ok")
         return redirect(url_for("invoice_view", inv_id=inv_id))
-    return render_template("form.html", kind=inv["kind"], data=inv["data"], inv=inv)
+    return render_template("form.html", kind=inv["kind"], data=inv["data"], inv=inv,
+                           suggestions=item_suggestions(inv["kind"]))
 
 
 @app.route("/<kind>/preview", methods=["POST"])

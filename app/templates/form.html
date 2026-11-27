@@ -89,6 +89,7 @@
       </tbody>
     </table>
     </div>
+    <script type="application/json" id="item-suggestions">{{ suggestions|tojson }}</script>
     <template id="row-template">{% with row = {} %}{% include "_item_row.html" %}{% endwith %}</template>
     <div class="form-actions"><button type="button" class="btn secondary small" id="add-row">+ Add a row</button></div>
     {% if kind == 'work' %}

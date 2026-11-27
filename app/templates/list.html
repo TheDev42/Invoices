@@ -33,8 +33,8 @@
 
 <div class="job-totals summary-line">
   <span class="job-total"><span class="lbl">Invoices</span><strong>{{ summary.count }}</strong></span>
-  <span class="job-total"><span class="lbl">Outstanding</span><strong>{{ fmt_money(summary.outstanding, cur) }}</strong></span>
   <span class="job-total"><span class="lbl">Paid</span><strong>{{ fmt_money(summary.paid, cur) }}</strong></span>
+  <span class="job-total"><span class="lbl">Outstanding</span><strong>{{ fmt_money(summary.outstanding, cur) }}</strong></span>
   {% if summary.overdue %}<span class="job-total"><span class="lbl">Overdue</span><strong class="bad">{{ summary.overdue }}</strong></span>{% endif %}
 </div>
 

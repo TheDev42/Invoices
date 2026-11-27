@@ -119,5 +119,96 @@
     })
   );
 
+  // ---- suggestions from items used on earlier invoices ----
+  const sugEl = document.getElementById("item-suggestions");
+  const sug = sugEl ? JSON.parse(sugEl.textContent) : { main: "item", items: [] };
+  const box = document.createElement("div");
+  box.className = "suggest";
+  box.setAttribute("role", "listbox");
+  box.hidden = true;
+  document.body.appendChild(box);
+  let target = null, matches = [], active = -1;
+
+  function closeBox() { box.hidden = true; target = null; matches = []; active = -1; }
+
+  function openBox(input) {
+    const q = input.value.trim().toLowerCase();
+    if (!q || !sug.items.length) return closeBox();
+    const starts = [], contains = [];
+    sug.items.forEach((it) => {
+      const name = String(it[sug.main] || "");
+      const n = name.toLowerCase();
+      if (n === q) return;                     // already typed in full
+      if (n.startsWith(q)) starts.push(it);
+      else if (n.includes(q)) contains.push(it);
+    });
+    matches = starts.concat(contains).slice(0, 50);
+    if (!matches.length) return closeBox();
+    target = input; active = -1;
+    box.innerHTML = "";
+    matches.forEach((it, i) => {
+      const opt = document.createElement("div");
+      opt.className = "suggest-opt";
+      opt.setAttribute("role", "option");
+      const name = document.createElement("span");
+      name.textContent = it[sug.main];
+      opt.appendChild(name);
+      const extra = [];
+      if (it.type && sug.main !== "type") extra.push(it.type);
+      const p = parseMoney(it.price);
+      if (p !== null) extra.push(fmt(p));
+      if (extra.length) {
+        const s = document.createElement("span");
+        s.className = "suggest-price";
+        s.textContent = extra.join(" · ");
+        opt.appendChild(s);
+      }
+      // mousedown so it fires before the input loses focus
+      opt.addEventListener("mousedown", (e) => { e.preventDefault(); pick(i); });
+      box.appendChild(opt);
+    });
+    const r = input.getBoundingClientRect();
+    box.style.left = r.left + "px";
+    box.style.top = r.bottom + 2 + "px";
+    box.style.width = Math.max(r.width, 280) + "px";
+    box.hidden = false;
+    box.scrollTop = 0;
+  }
+
+  function highlight(i) {
+    active = i;
+    [...box.children].forEach((c, j) => c.classList.toggle("active", j === i));
+    if (box.children[i]) box.children[i].scrollIntoView({ block: "nearest" });
+  }
+
+  function pick(i) {
+    const it = matches[i];
+    if (!it || !target) return;
+    const tr = target.closest("tr");
+    Object.keys(it).forEach((k) => {
+      const inp = tr.querySelector(`[name="col_${k}"]`);
+      if (inp && (k === sug.main || it[k] !== "")) inp.value = it[k];
+    });
+    const qty = tr.querySelector("input.qty");
+    closeBox();
+    if (tr === tbody.lastElementChild) addRow();
+    recalc();
+    if (qty && !qty.value) qty.focus();
+  }
+
+  const isMain = (el) => el.matches && el.matches(`input[name="col_${sug.main}"]`);
+  tbody.addEventListener("input", (e) => { if (isMain(e.target)) openBox(e.target); });
+  tbody.addEventListener("focusin", (e) => { if (isMain(e.target) && e.target.value) openBox(e.target); });
+  tbody.addEventListener("focusout", (e) => { if (e.target === target) closeBox(); });
+  tbody.addEventListener("keydown", (e) => {
+    if (box.hidden || e.target !== target) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); highlight(Math.min(active + 1, matches.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); highlight(Math.max(active - 1, 0)); }
+    else if (e.key === "Enter" && active >= 0) { e.preventDefault(); pick(active); }
+    else if (e.key === "Escape") closeBox();
+  });
+  window.addEventListener("scroll", () => { if (target) openBox(target); }, true);
+  window.addEventListener("resize", closeBox);
+
   recalc();
 })();
