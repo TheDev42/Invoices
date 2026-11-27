@@ -30,6 +30,11 @@ CREATE TABLE IF NOT EXISTS invoices (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_invoices_kind ON invoices(kind, number);
+CREATE TABLE IF NOT EXISTS attachments (
+    invoice_id INTEGER PRIMARY KEY REFERENCES invoices(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    content BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -110,5 +115,14 @@ def get_invoice(inv_id):
     try:
         row = conn.execute("SELECT * FROM invoices WHERE id=?", (inv_id,)).fetchone()
         return row_to_invoice(row) if row else None
+    finally:
+        conn.close()
+
+
+def get_attachment(inv_id):
+    conn = connect()
+    try:
+        return conn.execute("SELECT filename, content FROM attachments WHERE invoice_id=?",
+                            (inv_id,)).fetchone()
     finally:
         conn.close()

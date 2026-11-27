@@ -8,10 +8,13 @@
   <div><h1>{{ inv.client or 'Invoice' }} <small>#{{ inv.number }} · <span class="ref">{{ inv.ref }}</span></small></h1>
     <div class="sub">{{ status_badge(inv) }} {{ tag_chips(inv) }}</div></div>
   <div class="actions">
-    <a class="btn ghost" href="{{ url_for('invoice_new', kind=kind, **{'from': inv.id}) }}">Duplicate</a>
+    {% set has_pdf = not inv.data.manual or inv.data.has_pdf %}
+    {% if not inv.data.manual %}<a class="btn ghost" href="{{ url_for('invoice_new', kind=kind, **{'from': inv.id}) }}">Duplicate</a>{% endif %}
     <a class="btn secondary" href="{{ url_for('invoice_edit', inv_id=inv.id) }}">Edit</a>
+    {% if has_pdf %}
     <a class="btn secondary" href="{{ url_for('invoice_pdf', inv_id=inv.id) }}" target="_blank">Open PDF</a>
     <a class="btn" href="{{ url_for('invoice_pdf', inv_id=inv.id, download=1) }}">Download PDF</a>
+    {% endif %}
   </div>
 </div>
 
@@ -27,10 +30,12 @@
       <h2>Details</h2>
       <dl class="dl">
         <dt>Client</dt><dd>{{ inv.client or '—' }}</dd>
+        {% if inv.data.manual %}<dt>Source</dt><dd>Added manually{{ '' if inv.data.has_pdf else ' · no PDF attached' }}</dd>
+        {% if inv.data.description %}<dt>For</dt><dd style="white-space: pre-wrap">{{ inv.data.description }}</dd>{% endif %}{% endif %}
         <dt>Date</dt><dd>{{ fmt_date(inv.inv_date, g.date_format) }}</dd>
         <dt>Due</dt><dd>{{ fmt_date(inv.due_date, g.date_format) if inv.due_date else '—' }}{% if is_overdue(inv) %} <span class="bad">overdue</span>{% endif %}</dd>
         {% if inv.paid_date %}<dt>Paid on</dt><dd>{{ fmt_date(inv.paid_date, g.date_format) }}</dd>{% endif %}
-        <dt>File name</dt><dd><code>{{ filename }}</code></dd>
+        {% if has_pdf %}<dt>File name</dt><dd><code>{{ filename }}</code></dd>{% endif %}
         {% if inv.notes %}<dt>Notes</dt><dd style="white-space: pre-wrap">{{ inv.notes }}</dd>{% endif %}
       </dl>
     </section>
@@ -66,6 +71,11 @@
       <button class="btn danger small">Delete invoice</button>
     </form>
   </div>
+  {% if has_pdf %}
   <iframe class="pdf-preview" src="{{ url_for('invoice_pdf', inv_id=inv.id) }}#view=FitH" title="PDF preview"></iframe>
+  {% else %}
+  <section class="card empty-pdf"><h2>No PDF</h2>
+    <p class="muted">This invoice was added manually without a PDF. <a href="{{ url_for('invoice_edit', inv_id=inv.id) }}">Edit it</a> to attach one.</p></section>
+  {% endif %}
 </div>
 {% endblock %}

@@ -8,6 +8,7 @@
     <div class="sub">Next new invoice: #{{ cfg.types[kind].next_number }} · {{ cfg.types[kind].ref_prefix }}{{ (cfg.types[kind].next_ref|string).zfill(cfg.types[kind].ref_padding|int) }}</div></div>
   <div class="actions">
     <a class="btn ghost" href="{{ url_for('settings_type', kind=kind) }}">Settings</a>
+    <a class="btn secondary" href="{{ url_for('invoice_add', kind=kind) }}">+ Add existing</a>
     <a class="btn" href="{{ url_for('invoice_new', kind=kind) }}">+ New invoice</a>
   </div>
 </div>

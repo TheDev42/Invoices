@@ -163,17 +163,65 @@ def blank_data(kind, cfg, source=None):
     return data
 
 
-def save_invoice(kind, data, inv_id=None, refresh_profile=False):
-    calc = compute(kind, data)
+def invoice_calc(kind, data):
+    """Totals for an invoice: from the item lines, or the typed amounts for a manual one."""
+    if not data.get("manual"):
+        return compute(kind, data)
+    subtotal = money(data.get("subtotal")) or Decimal("0.00")
+    extra = money(data.get("extra"))
+    return {"lines": [], "subtotal": subtotal, "extra": extra,
+            "total": subtotal + (extra or Decimal("0.00"))}
+
+
+def manual_form_data(kind):
+    """Data for an invoice made outside the app - just the headline figures."""
+    f = request.form
+    try:
+        number = int(f.get("number") or 0)
+    except ValueError:
+        number = 0
+    return {
+        "manual": True,
+        "number": number,
+        "ref": f.get("ref", "").strip(),
+        "inv_date": f.get("inv_date") or date.today().isoformat(),
+        "due_date": f.get("due_date", ""),
+        "client": f.get("client", "").strip(),
+        "description": f.get("description", "").strip(),
+        "subtotal": f.get("subtotal", "").strip(),
+        "extra": f.get("extra", "").strip(),
+        "filename": f.get("filename", "").strip(),
+        "items": [],
+    }
+
+
+def read_pdf_upload():
+    """Returns (filename, bytes), None for no upload, or False for a file that isn't a PDF."""
+    upload = request.files.get("pdf")
+    if not upload or not upload.filename:
+        return None
+    content = upload.read()
+    if not content.startswith(b"%PDF"):
+        return False
+    return upload.filename, content
+
+
+def save_invoice(kind, data, inv_id=None, refresh_profile=False, status=None, pdf=None,
+                 remove_pdf=False):
+    calc = invoice_calc(kind, data)
     with db.transaction() as conn:
         cfg = db.load_config(conn)
         tcfg = cfg["types"][kind]
+        if data.get("manual"):
+            due, client = data.get("due_date") or None, data.get("client", "")
+        else:
+            due, client = due_date(tcfg, data), client_name(kind, data)
         fields = {
             "number": data["number"],
             "ref": data["ref"],
             "inv_date": data["inv_date"],
-            "due_date": due_date(tcfg, data),
-            "client": client_name(kind, data),
+            "due_date": due,
+            "client": client,
             "data": json.dumps(data),
             "subtotal": str(calc["subtotal"]),
             "total": str(calc["total"]),
@@ -183,6 +231,9 @@ def save_invoice(kind, data, inv_id=None, refresh_profile=False):
             fields["profile"] = json.dumps(profile_for(cfg, kind))
         if inv_id is None:
             fields.update(kind=kind, status="Draft", tags="[]", created_at=db.now())
+            if status:
+                fields.update(status=status["status"], paid_date=status["paid_date"],
+                              tags=json.dumps(status["tags"]), notes=status["notes"])
             cols = ", ".join(fields)
             cur = conn.execute(
                 f"INSERT INTO invoices ({cols}) VALUES ({', '.join('?' * len(fields))})",
@@ -197,6 +248,17 @@ def save_invoice(kind, data, inv_id=None, refresh_profile=False):
         else:
             sets = ", ".join(f"{k}=?" for k in fields)
             conn.execute(f"UPDATE invoices SET {sets} WHERE id=?", [*fields.values(), inv_id])
+        if remove_pdf:
+            conn.execute("DELETE FROM attachments WHERE invoice_id=?", (inv_id,))
+        if pdf:
+            conn.execute("INSERT INTO attachments(invoice_id, filename, content) VALUES(?, ?, ?) "
+                         "ON CONFLICT(invoice_id) DO UPDATE SET filename=excluded.filename, "
+                         "content=excluded.content", (inv_id, pdf[0], pdf[1]))
+        has_pdf = conn.execute("SELECT 1 FROM attachments WHERE invoice_id=?",
+                               (inv_id,)).fetchone() is not None
+        if data.get("manual") and data.get("has_pdf") != has_pdf:
+            data["has_pdf"] = has_pdf
+            conn.execute("UPDATE invoices SET data=? WHERE id=?", (json.dumps(data), inv_id))
     return inv_id
 
 
@@ -361,15 +423,53 @@ def invoice_new(kind):
     source = None
     if request.args.get("from"):
         src = db.get_invoice(request.args.get("from", type=int) or 0)
-        if src and src["kind"] == kind:
+        if src and src["kind"] == kind and not src["data"].get("manual"):
             source = src["data"]
     return render_template("form.html", kind=kind, data=blank_data(kind, cfg, source),
                            inv=None)
 
 
+@app.route("/<kind>/add", methods=["GET", "POST"])
+def invoice_add(kind):
+    """Record an invoice that was made outside the app (optionally with its PDF)."""
+    kind_or_404(kind)
+    cfg = db.load_config()
+    if request.method == "POST":
+        data = manual_form_data(kind)
+        pdf = read_pdf_upload()
+        if pdf is False:
+            flash("That file isn't a PDF - the invoice wasn't saved.", "warn")
+            return render_template("manual.html", kind=kind, data=data, inv=None,
+                                   st=status_from_form())
+        duplicate_number_warning(kind, data["number"])
+        inv_id = save_invoice(kind, data, status=status_from_form(), pdf=pdf)
+        flash("Invoice added.", "ok")
+        if request.form.get("again"):
+            return redirect(url_for("invoice_add", kind=kind))
+        return redirect(url_for("invoice_view", inv_id=inv_id))
+    tcfg = cfg["types"][kind]
+    data = {"number": tcfg.get("next_number", 1), "ref": next_ref(tcfg),
+            "inv_date": date.today().isoformat()}
+    return render_template("manual.html", kind=kind, data=data, inv=None,
+                           st={"status": "Sent", "paid_date": None, "tags": [], "notes": ""})
+
+
 @app.route("/invoice/<int:inv_id>/edit", methods=["GET", "POST"])
 def invoice_edit(inv_id):
     inv = db.get_invoice(inv_id) or abort(404)
+    if inv["data"].get("manual"):
+        if request.method == "POST":
+            data = manual_form_data(inv["kind"])
+            pdf = read_pdf_upload()
+            if pdf is False:
+                flash("That file isn't a PDF - nothing was changed.", "warn")
+                return redirect(url_for("invoice_edit", inv_id=inv_id))
+            duplicate_number_warning(inv["kind"], data["number"], inv_id)
+            save_invoice(inv["kind"], data, inv_id, pdf=pdf,
+                         remove_pdf=bool(request.form.get("remove_pdf")) and not pdf)
+            flash("Invoice updated.", "ok")
+            return redirect(url_for("invoice_view", inv_id=inv_id))
+        return render_template("manual.html", kind=inv["kind"], data=inv["data"], inv=inv, st=None)
     if request.method == "POST":
         data = form_to_data(inv["kind"])
         duplicate_number_warning(inv["kind"], data["number"], inv_id)
@@ -398,23 +498,27 @@ def invoice_preview(kind):
 def invoice_view(inv_id):
     inv = db.get_invoice(inv_id) or abort(404)
     return render_template("view.html", inv=inv, kind=inv["kind"], filename=build_filename(inv),
-                           calc=compute(inv["kind"], inv["data"]))
+                           calc=invoice_calc(inv["kind"], inv["data"]))
 
 
 @app.route("/invoice/<int:inv_id>/pdf")
 def invoice_pdf(inv_id):
     inv = db.get_invoice(inv_id) or abort(404)
     filename = build_filename(inv)
+    if inv["data"].get("manual"):
+        att = db.get_attachment(inv_id)
+        if not att:
+            abort(404, "No PDF has been attached to this invoice.")
+        return send_file(io.BytesIO(att["content"]), mimetype="application/pdf",
+                         download_name=filename, as_attachment=request.args.get("download") == "1")
     pdf = render(inv["kind"], inv["data"], inv["profile"], filename[:-4])
     return send_file(io.BytesIO(pdf), mimetype="application/pdf", download_name=filename,
                      as_attachment=request.args.get("download") == "1")
 
 
-@app.route("/invoice/<int:inv_id>/status", methods=["POST"])
-def invoice_status(inv_id):
-    inv = db.get_invoice(inv_id) or abort(404)
+def status_from_form(current="Draft"):
     f = request.form
-    status = f.get("status", inv["status"])
+    status = f.get("status") or current
     paid_date = f.get("paid_date") or None
     if status == "Paid" and not paid_date:
         paid_date = date.today().isoformat()
@@ -424,11 +528,19 @@ def invoice_status(inv_id):
     for t in f.get("new_tags", "").split(","):
         if t.strip() and t.strip() not in tags:
             tags.append(t.strip())
+    return {"status": status, "paid_date": paid_date, "tags": tags,
+            "notes": f.get("notes", "").strip()}
+
+
+@app.route("/invoice/<int:inv_id>/status", methods=["POST"])
+def invoice_status(inv_id):
+    inv = db.get_invoice(inv_id) or abort(404)
+    st = status_from_form(inv["status"])
     conn = db.connect()
     try:
         conn.execute("UPDATE invoices SET status=?, paid_date=?, tags=?, notes=?, updated_at=? "
-                     "WHERE id=?", (status, paid_date, json.dumps(tags),
-                                    f.get("notes", "").strip(), db.now(), inv_id))
+                     "WHERE id=?", (st["status"], st["paid_date"], json.dumps(st["tags"]),
+                                    st["notes"], db.now(), inv_id))
     finally:
         conn.close()
     flash("Status saved.", "ok")

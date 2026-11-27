@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% set t = cfg.types[kind] %}
+{% set g = cfg.global %}
+{% set labels = (inv.profile.type.labels if inv else t.labels) %}
+{% block title %}{{ 'Edit' if inv else 'Add' }} {{ t.label }} invoice{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('invoice_list', kind=kind) }}">{{ t.label }}</a> /
+  {% if inv %}<a href="{{ url_for('invoice_view', inv_id=inv.id) }}">{{ inv.ref or ('#' ~ inv.number) }}</a> / Edit{% else %}Add existing invoice{% endif %}</div>
+<div class="page-head">
+  <div><h1>{{ 'Edit' if inv else 'Add an existing' }} {{ t.label|lower }} invoice</h1>
+    <div class="sub">For invoices made outside the app. Type in the main figures and attach the PDF if you have it.
+      {% if not inv %}To make a new PDF here instead, use <a href="{{ url_for('invoice_new', kind=kind) }}">New invoice</a>.{% endif %}</div></div>
+</div>
+
+<form method="post" enctype="multipart/form-data" autocomplete="off" class="stack" id="manual-form">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+
+  <div class="grid cols-2">
+    <section class="card">
+      <h2>Invoice</h2>
+      <div class="form-grid cols-2">
+        <div class="field"><label for="m-number">Invoice number</label><input id="m-number" name="number" type="number" min="0" value="{{ data.number }}" required></div>
+        <div class="field"><label for="m-ref">{{ labels['info.our_ref']|nice }}</label><input id="m-ref" name="ref" value="{{ data.ref }}" class="mono"></div>
+        <div class="field"><label for="m-date">Invoice date</label><input id="m-date" name="inv_date" type="date" value="{{ data.inv_date }}" required></div>
+        <div class="field"><label for="m-due">Due date</label><input id="m-due" name="due_date" type="date" value="{{ data.due_date or '' }}">
+          <span class="hint">Leave blank for no due date.</span></div>
+        <div class="field wide"><label for="m-client">Client</label><input id="m-client" name="client" value="{{ data.client or '' }}" required></div>
+        <div class="field wide"><label for="m-desc">What it was for</label>
+          <textarea id="m-desc" name="description" rows="2">{{ data.description or '' }}</textarea>
+          <span class="hint">Shown in the app and searchable.</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Amounts</h2>
+      <table class="totals" id="manual-totals" data-currency="{{ g.currency }}">
+        <tr><th><label for="m-sub">{{ labels['subtotal'] }}</label></th>
+            <td><input id="m-sub" name="subtotal" value="{{ data.subtotal or '' }}" inputmode="decimal" required></td></tr>
+        <tr><th><label for="m-extra">{{ labels['extra'] }}</label></th>
+            <td><input id="m-extra" name="extra" value="{{ data.extra or '' }}" inputmode="decimal"></td></tr>
+        <tr class="grand"><th>{{ labels['total_due'] }}</th><td id="m-total">–</td></tr>
+      </table>
+
+      <h2 class="section-gap">PDF</h2>
+      {% if inv and data.has_pdf %}
+      <div class="logo-row">
+        <a class="btn ghost small" href="{{ url_for('invoice_pdf', inv_id=inv.id) }}" target="_blank">View attached PDF</a>
+        <label class="check"><input type="checkbox" name="remove_pdf" value="1"> Remove it</label>
+      </div>
+      {% endif %}
+      <div class="stack">
+      <div class="field"><label for="m-pdf">{{ 'Replace with' if inv and data.has_pdf else 'Attach' }} a PDF (optional)</label>
+        <input id="m-pdf" type="file" name="pdf" accept="application/pdf,.pdf"></div>
+      <div class="field"><label for="m-fn">Download file name</label>
+        <input id="m-fn" name="filename" value="{{ data.filename or '' }}" placeholder="Automatic: {{ t.filename_pattern }}"></div>
+      </div>
+    </section>
+  </div>
+
+  {% if st %}
+  <section class="card">
+    <h2>Status &amp; tags</h2>
+    <div class="form-grid cols-2">
+      <div class="field"><label for="m-st">Status</label>
+        <select id="m-st" name="status">
+          {% for s in g.statuses %}<option {{ 'selected' if s == st.status }}>{{ s }}</option>{% endfor %}
+        </select></div>
+      <div class="field"><label for="m-pd">Paid on</label><input id="m-pd" type="date" name="paid_date" value="{{ st.paid_date or '' }}">
+        <span class="hint">Only used when the status is Paid. Blank means today.</span></div>
+    </div>
+    <div class="field section-gap"><span class="lbl">Tags</span>
+      <div class="tag-picks">
+        {% for tag in g.tags %}
+        <label class="check"><input type="checkbox" name="tags" value="{{ tag }}" {{ 'checked' if tag in st.tags }}> {{ tag }}</label>
+        {% endfor %}
+      </div>
+      <input type="text" name="new_tags" placeholder="Add other tags, comma separated" aria-label="New tags"></div>
+    <div class="field"><label for="m-notes">Private notes</label>
+      <textarea id="m-notes" name="notes" rows="2">{{ st.notes }}</textarea></div>
+  </section>
+  {% endif %}
+
+  <div class="sticky-bar">
+    {% if inv %}<a class="btn ghost" href="{{ url_for('invoice_view', inv_id=inv.id) }}">Cancel</a>
+    {% else %}<a class="btn ghost" href="{{ url_for('invoice_list', kind=kind) }}">Cancel</a>
+    <button class="btn secondary" name="again" value="1">Save &amp; add another</button>{% endif %}
+    <button class="btn">{{ 'Save changes' if inv else 'Add invoice' }}</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var table = document.getElementById('manual-totals');
+  var cur = table.dataset.currency;
+  function num(v) { v = String(v || '').replace(/[£$€,\s]/g, ''); var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function fmt(n) { return (n < 0 ? '-' : '') + cur + Math.abs(n).toLocaleString('en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function update() {
+    var total = Math.round((num(document.getElementById('m-sub').value) + num(document.getElementById('m-extra').value)) * 100) / 100;
+    document.getElementById('m-total').textContent = fmt(total);
+  }
+  table.addEventListener('input', update);
+  update();
+})();
+</script>
+{% endblock %}
