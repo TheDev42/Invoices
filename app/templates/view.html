@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, tag_chips with context %}
+{% set g = cfg.global %}
+{% block title %}{{ inv.ref or inv.number }} · {{ cfg.types[kind].label }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ cfg.types[kind].label }} invoice #{{ inv.number }} <small>{{ inv.ref }}</small></h1>
+  <div class="row">
+    <a class="btn primary" href="{{ url_for('invoice_pdf', inv_id=inv.id, download=1) }}">Download PDF</a>
+    <a class="btn" href="{{ url_for('invoice_pdf', inv_id=inv.id) }}" target="_blank">Open PDF</a>
+    <a class="btn" href="{{ url_for('invoice_edit', inv_id=inv.id) }}">Edit</a>
+    <a class="btn" href="{{ url_for('invoice_new', kind=kind, **{'from': inv.id}) }}">Duplicate</a>
+  </div>
+</div>
+
+<div class="view-grid">
+  <div>
+    <section class="card">
+      <dl class="facts">
+        <dt>Client</dt><dd>{{ inv.client or '—' }}</dd>
+        <dt>Date</dt><dd>{{ fmt_date(inv.inv_date, g.date_format) }}</dd>
+        <dt>Due</dt><dd>{{ fmt_date(inv.due_date, g.date_format) if inv.due_date else '—' }}</dd>
+        <dt>Subtotal</dt><dd>{{ fmt_money(calc.subtotal, g.currency) }}</dd>
+        <dt>{{ inv.profile.type.labels.extra|title }}</dt><dd>{{ fmt_money(calc.extra, g.currency) if calc.extra is not none else '—' }}</dd>
+        <dt>Total due</dt><dd><strong>{{ fmt_money(calc.total, g.currency) }}</strong></dd>
+        <dt>File name</dt><dd><code>{{ filename }}</code></dd>
+        <dt>Status</dt><dd>{{ status_badge(inv) }} {% if inv.paid_date %}<span class="muted">paid {{ fmt_date(inv.paid_date, g.date_format) }}</span>{% endif %}</dd>
+        <dt>Tags</dt><dd>{{ tag_chips(inv) or '—' }}</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Status &amp; tags</h2>
+      <form method="post" action="{{ url_for('invoice_status', inv_id=inv.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <div class="grid two">
+          <label>Status
+            <select name="status">
+              {% for s in (g.statuses + [inv.status])|unique %}<option {{ 'selected' if s == inv.status }}>{{ s }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Paid on <input type="date" name="paid_date" value="{{ inv.paid_date or '' }}"></label>
+        </div>
+        <fieldset class="tags">
+          <legend>Tags</legend>
+          {% for tag in (g.tags + inv.tags)|unique %}
+          <label class="chip-check"><input type="checkbox" name="tags" value="{{ tag }}" {{ 'checked' if tag in inv.tags }}> {{ tag }}</label>
+          {% endfor %}
+          <input name="new_tags" placeholder="Add other tags, comma separated">
+        </fieldset>
+        <label>Private notes (not on the PDF)
+          <textarea name="notes" rows="3">{{ inv.notes }}</textarea>
+        </label>
+        <button class="btn primary">Save status</button>
+      </form>
+    </section>
+
+    <form method="post" action="{{ url_for('invoice_delete', inv_id=inv.id) }}"
+          onsubmit="return confirm('Delete this invoice permanently?');">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn danger">Delete invoice</button>
+    </form>
+  </div>
+  <iframe class="pdf-preview" src="{{ url_for('invoice_pdf', inv_id=inv.id) }}#view=FitH" title="PDF preview"></iframe>
+</div>
+{% endblock %}

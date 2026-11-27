@@ -1,0 +1,24 @@
+<tr>
+  {%- for key, default, ctype, w, align in spec.columns %}
+  <td class="c-{{ key }}">
+    {%- if ctype == 'calc' -%}
+      <span class="line-total"></span>
+    {%- elif ctype == 'money' -%}
+      <input name="col_{{ key }}" value="{{ row[key] }}" class="price" inputmode="decimal">
+    {%- elif ctype == 'qty' -%}
+      <input name="col_{{ key }}" value="{{ row[key] }}" class="qty">
+    {%- elif ctype == 'date' -%}
+      <input name="col_{{ key }}" value="{{ row[key] }}" type="date">
+    {%- elif ctype == 'linetype' -%}
+      <input name="col_{{ key }}" value="{{ row[key] }}" list="line-types">
+    {%- else -%}
+      <input name="col_{{ key }}" value="{{ row[key] }}" class="{{ 'dates' if key == 'dates' }}">
+    {%- endif -%}
+  </td>
+  {%- endfor %}
+  <td class="row-actions">
+    <button type="button" class="icon" data-move="-1" title="Move up">↑</button>
+    <button type="button" class="icon" data-move="1" title="Move down">↓</button>
+    <button type="button" class="icon danger" data-remove title="Remove row">✕</button>
+  </td>
+</tr>

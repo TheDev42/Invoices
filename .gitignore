@@ -1,0 +1,13 @@
+# Secrets and personal data - never commit
+.env
+data/
+*.db
+*.db-*
+# Your real template file (business + bank details). Keep it off GitHub.
+*template*.json
+!example-template.json
+
+__pycache__/
+*.pyc
+.venv/
+venv/

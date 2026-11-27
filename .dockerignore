@@ -1,0 +1,8 @@
+.git
+.env
+data
+*.db
+*template*.json
+__pycache__
+venv
+.venv

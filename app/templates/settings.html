@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% set g = cfg.global %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+
+<section class="card">
+  <h2>Invoice types</h2>
+  <p class="muted">Business details, logo, invoice numbers, file names, labels and footer text are set per type.</p>
+  <div class="row">
+    {% for k in KIND_ORDER %}
+    <a class="btn" href="{{ url_for('settings_type', kind=k) }}">{{ cfg.types[k].label }} settings</a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Template file</h2>
+  <p class="muted">The template file holds your business details, bank details, logo and settings for all three types.
+    It is kept out of the code repository – upload it here once the server is running.</p>
+  <form method="post" action="{{ url_for('settings_import') }}" enctype="multipart/form-data" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="file" name="template" accept=".json,application/json" required>
+    <label class="check"><input type="checkbox" name="import_numbers" value="1"> Also use the next invoice numbers from the file</label>
+    <button class="btn primary">Import template</button>
+  </form>
+  <p><a class="btn" href="{{ url_for('settings_export') }}">Download current settings as a template</a></p>
+</section>
+
+<section class="card">
+  <h2>General</h2>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="grid">
+      <label>Currency symbol <input name="currency" value="{{ g.currency }}" maxlength="5"></label>
+      <label>Date format on PDFs <input name="date_format" value="{{ g.date_format }}">
+        <small>%d day, %m month, %y 2-digit year, %Y 4-digit year. Today: {{ fmt_date(today, g.date_format) }}</small></label>
+    </div>
+    <div class="grid two">
+      <label>Statuses (one per line)
+        <textarea name="statuses" rows="5">{{ g.statuses|join('\n') }}</textarea>
+        <small>"Paid" and "Cancelled" are always kept – they decide what counts as outstanding.</small></label>
+      <label>Tag shortcuts (one per line)
+        <textarea name="tags" rows="5">{{ g.tags|join('\n') }}</textarea>
+        <small>Tags starting with "Needs" show on the dashboard under Needs attention.</small></label>
+    </div>
+    <button class="btn primary">Save</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Backup</h2>
+  <p class="muted">Downloads every invoice and setting as one database file.</p>
+  <a class="btn" href="{{ url_for('settings_backup') }}">Download backup</a>
+</section>
+{% endblock %}

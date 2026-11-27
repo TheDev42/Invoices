@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import invoice_table with context %}
+{% block title %}{{ cfg.types[kind].label }} invoices{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ cfg.types[kind].label }} invoices</h1>
+  <a class="btn primary" href="{{ url_for('invoice_new', kind=kind) }}">New invoice</a>
+</div>
+
+<form class="filters" method="get">
+  <input name="q" value="{{ q }}" placeholder="Search client, item, ref…">
+  <select name="status">
+    <option value="">All statuses</option>
+    {% for s in ['Unpaid', 'Overdue'] + cfg.global.statuses %}
+    <option {{ 'selected' if s == status }}>{{ s }}</option>
+    {% endfor %}
+  </select>
+  <select name="tag">
+    <option value="">All tags</option>
+    {% for t in (cfg.global.tags + used_tags)|unique %}
+    <option {{ 'selected' if t == tag }}>{{ t }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn">Filter</button>
+  {% if q or status or tag %}<a href="{{ url_for('invoice_list', kind=kind) }}">Clear</a>{% endif %}
+</form>
+
+<p class="muted">
+  {{ summary.count }} invoice{{ '' if summary.count == 1 else 's' }} ·
+  Outstanding {{ fmt_money(summary.outstanding, cfg.global.currency) }} ·
+  Paid {{ fmt_money(summary.paid, cfg.global.currency) }}
+  {% if summary.overdue %} · <span class="bad">{{ summary.overdue }} overdue</span>{% endif %}
+</p>
+
+{{ invoice_table(invoices) }}
+{% endblock %}

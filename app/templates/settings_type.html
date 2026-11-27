@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% set t = cfg.types[kind] %}
+{% set spec = KINDS[kind] %}
+{% block title %}{{ t.label }} settings{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t.label }} invoice settings</h1>
+  <a class="btn" href="{{ url_for('settings_sample', kind=kind) }}" target="_blank">Preview sample PDF</a>
+</div>
+
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+
+  <section class="card">
+    <h2>Business details</h2>
+    <div class="grid two">
+      <label>Section name in the app <input name="label" value="{{ t.label }}"></label>
+      <label>Business name (top left of PDF) <input name="business_name" value="{{ t.business_name }}"></label>
+      <label class="wide">Address &amp; phone (one line each)
+        <textarea name="business_address" rows="5">{{ t.business_address }}</textarea></label>
+    </div>
+    <div class="logo-row">
+      {% if t.logo %}<img src="{{ t.logo }}" alt="Logo" class="logo-preview">
+      <label class="check"><input type="checkbox" name="remove_logo" value="1"> Remove logo</label>
+      {% else %}<span class="muted">No logo</span>{% endif %}
+      <label>Upload logo (PNG/JPG) <input type="file" name="logo" accept="image/png,image/jpeg"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Numbering &amp; names</h2>
+    <div class="grid">
+      <label>Title <input name="title" value="{{ t.title }}"></label>
+      <label>Number label <input name="number_label" value="{{ t.number_label }}"></label>
+      <label>Next invoice number <input type="number" min="0" name="next_number" value="{{ t.next_number }}"></label>
+      <label>Pad number to digits <input type="number" min="0" max="10" name="number_padding" value="{{ t.number_padding }}"></label>
+      <label>Reference prefix <input name="ref_prefix" value="{{ t.ref_prefix }}"></label>
+      <label>Next reference number <input type="number" min="0" name="next_ref" value="{{ t.next_ref }}"></label>
+      <label>Pad reference to digits <input type="number" min="0" max="10" name="ref_padding" value="{{ t.ref_padding }}"></label>
+      <label>PDF file name pattern <input name="filename_pattern" value="{{ t.filename_pattern }}">
+        <small>{ref} {refnum} {number} {client} {date} {type}</small></label>
+    </div>
+    <p class="muted">Next new invoice will be <strong>{{ t.number_label }} {{ (t.next_number|string).zfill(t.number_padding|int) }}</strong>
+      with reference <strong>{{ t.ref_prefix }}{{ (t.next_ref|string).zfill(t.ref_padding|int) }}</strong>.
+      Numbers move on automatically when you save an invoice.</p>
+  </section>
+
+  <section class="card">
+    <h2>Payment</h2>
+    <div class="grid">
+      <label>Due after (days) <input type="number" min="0" name="due_days" value="{{ t.due_days }}"></label>
+      <label>Counted from
+        <select name="due_from">
+          <option value="invoice" {{ 'selected' if t.due_from == 'invoice' }}>Invoice date</option>
+          {% if spec.has_hire_dates %}<option value="hire_end" {{ 'selected' if t.due_from == 'hire_end' }}>End of hire</option>{% endif %}
+          <option value="none" {{ 'selected' if t.due_from == 'none' }}>No due date</option>
+        </select></label>
+      <label>Text when {{ t.labels.extra|lower }} is empty <input name="blank_extra" value="{{ t.blank_extra }}"></label>
+      <label>Minimum item rows on PDF <input type="number" min="0" max="40" name="min_rows" value="{{ t.min_rows }}"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Footer text</h2>
+    <p class="muted">Printed under the totals. Blank line = new paragraph. <code>**bold**</code>, <code>*italic*</code>,
+      <code>__underline__</code>. Start a paragraph with <code>&gt;&gt;</code> to centre it.</p>
+    <textarea name="footer" rows="16" class="mono">{{ t.footer }}</textarea>
+  </section>
+
+  <section class="card">
+    <h2>Default values for new invoices</h2>
+    <div class="grid two">
+      {% for key, value in t.defaults.items() %}
+      <label>{{ t.labels.get('info.' ~ key, key|replace('_', ' ')|title) }}
+        {% if key == 'comments' %}<textarea name="default.{{ key }}" rows="2">{{ value }}</textarea>
+        {% else %}<input name="default.{{ key }}" value="{{ value }}">{% endif %}</label>
+      {% endfor %}
+    </div>
+    {% if kind == 'work' %}
+    <label>Line types to suggest (one per line)
+      <textarea name="line_types" rows="4">{{ t.line_types|join('\n') }}</textarea></label>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Labels on the PDF</h2>
+    <div class="grid">
+      {% for key, value in t.labels.items() %}
+      <label><small>{{ key }}</small><input name="label.{{ key }}" value="{{ value }}"></label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="actions sticky"><button class="btn primary">Save {{ t.label|lower }} settings</button></div>
+</form>
+{% endblock %}
