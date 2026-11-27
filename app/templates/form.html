@@ -4,74 +4,73 @@
 {% set labels = (inv.profile.type.labels if inv else t.labels) %}
 {% block title %}{{ 'Edit' if inv else 'New' }} {{ t.label }} invoice{% endblock %}
 {% block content %}
+<div class="crumbs"><a href="{{ url_for('invoice_list', kind=kind) }}">{{ t.label }}</a> /
+  {% if inv %}<a href="{{ url_for('invoice_view', inv_id=inv.id) }}">{{ inv.ref or ('#' ~ inv.number) }}</a> / Edit{% else %}New invoice{% endif %}</div>
 <div class="page-head">
-  <h1>{{ 'Edit' if inv else 'New' }} {{ t.label|lower }} invoice</h1>
-  {% if inv %}<a href="{{ url_for('invoice_view', inv_id=inv.id) }}">Back to invoice</a>{% endif %}
+  <div><h1>{{ 'Edit' if inv else 'New' }} {{ t.label|lower }} invoice</h1>
+    <div class="sub">Fill in the boxes – totals are worked out for you and laid out on the PDF.</div></div>
 </div>
 
-<form method="post" id="invoice-form" autocomplete="off"
+<form method="post" id="invoice-form" autocomplete="off" class="stack"
       data-currency="{{ cfg.global.currency }}" data-date-format="{{ cfg.global.date_format }}">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   {% if inv %}<input type="hidden" name="inv_id" value="{{ inv.id }}">{% endif %}
 
   <section class="card">
     <h2>Invoice</h2>
-    <div class="grid">
-      <label>Invoice title <input name="title" value="{{ data.title }}"></label>
-      <label>Invoice number <input name="number" type="number" min="0" value="{{ data.number }}" required></label>
-      <label>{{ labels['info.our_ref'] }} <input name="ref" value="{{ data.ref }}"></label>
-      <label>Invoice date <input name="inv_date" type="date" value="{{ data.inv_date }}" required></label>
+    <div class="form-grid">
+      <div class="field"><label for="f-title">Invoice title</label><input id="f-title" name="title" value="{{ data.title }}"></div>
+      <div class="field"><label for="f-number">Invoice number</label><input id="f-number" name="number" type="number" min="0" value="{{ data.number }}" required></div>
+      <div class="field"><label for="f-ref">{{ labels['info.our_ref']|nice }}</label><input id="f-ref" name="ref" value="{{ data.ref }}" class="mono"></div>
+      <div class="field"><label for="f-date">Invoice date</label><input id="f-date" name="inv_date" type="date" value="{{ data.inv_date }}" required></div>
       {% if spec.has_hire_dates %}
-      <label>Hire start <input name="hire_start" type="date" value="{{ data.hire_start }}"></label>
-      <label>Hire end <input name="hire_end" type="date" value="{{ data.hire_end }}"></label>
+      <div class="field"><label for="f-hs">Hire start</label><input id="f-hs" name="hire_start" type="date" value="{{ data.hire_start }}"></div>
+      <div class="field"><label for="f-he">Hire end</label><input id="f-he" name="hire_end" type="date" value="{{ data.hire_end }}"></div>
       {% endif %}
-      <label class="wide">PDF file name
-        <input name="filename" value="{{ data.filename }}" placeholder="Automatic: {{ t.filename_pattern }}">
-        <small>Leave blank to use the pattern from settings. You can use {ref} {refnum} {number} {client} {date} {type}.</small>
-      </label>
+      <div class="field wide"><label for="f-fn">PDF file name</label>
+        <input id="f-fn" name="filename" value="{{ data.filename }}" placeholder="Automatic: {{ t.filename_pattern }}">
+        <span class="hint">Leave blank to use the pattern from settings. You can use {ref} {refnum} {number} {client} {date} {type}.</span></div>
     </div>
   </section>
 
   {% if spec.addresses %}
   <section class="card">
-    <h2>Addresses</h2>
-    <div class="grid two">
+    <div class="card-head"><h2>Addresses</h2>
+      {% if spec.addresses|length > 1 %}
+      <button type="button" class="btn ghost small" data-copy-address="{{ spec.addresses[0][0] }}:{{ spec.addresses[1][0] }}">Copy “{{ labels['addr.' ~ spec.addresses[0][0]]|nice }}” to “{{ labels['addr.' ~ spec.addresses[1][0]]|nice }}”</button>
+      {% endif %}</div>
+    <div class="form-grid cols-2">
       {% for key, default in spec.addresses %}
-      <label>{{ labels['addr.' ~ key] }}
-        <textarea name="{{ key }}" rows="5" placeholder="Name&#10;Address lines&#10;Postcode">{{ data[key] }}</textarea>
-      </label>
+      <div class="field"><label for="f-{{ key }}">{{ labels['addr.' ~ key]|nice }}</label>
+        <textarea id="f-{{ key }}" name="{{ key }}" rows="5" placeholder="Name&#10;Address lines&#10;Postcode">{{ data[key] }}</textarea></div>
       {% endfor %}
+      <div class="field wide"><label for="f-comments">{{ labels['comments']|nice }}</label>
+        <textarea id="f-comments" name="comments" rows="2">{{ data.comments }}</textarea>
+        <span class="hint">**bold**, *italic*, __underline__ work here.</span></div>
     </div>
-    {% if spec.addresses|length > 1 %}
-    <button type="button" class="btn small" data-copy-address="{{ spec.addresses[0][0] }}:{{ spec.addresses[1][0] }}">Same as {{ labels['addr.' ~ spec.addresses[0][0]]|replace(':', '') }}</button>
-    {% endif %}
-    <label>{{ labels['comments'] }}
-      <textarea name="comments" rows="2">{{ data.comments }}</textarea>
-      <small>**bold**, *italic*, __underline__ work here.</small>
-    </label>
   </section>
   {% endif %}
 
   <section class="card">
     <h2>Details</h2>
-    <div class="grid">
+    <div class="form-grid">
       {% for key, default in spec.info if key not in ('our_ref', 'info_date') %}
-      <label>{{ labels['info.' ~ key] }} <input name="{{ key }}" value="{{ data[key] }}"></label>
+      <div class="field"><label for="f-{{ key }}">{{ labels['info.' ~ key]|nice }}</label><input id="f-{{ key }}" name="{{ key }}" value="{{ data[key] }}"></div>
       {% endfor %}
     </div>
   </section>
 
   <section class="card">
-    <h2>Items</h2>
-    {% if kind == 'work' %}<p class="muted">Hours can be typed as <code>6H 45M</code>, <code>6:45</code> or <code>6.75</code>. If quantity is left blank it counts as 1.</p>
-    {% else %}<p class="muted">Line total = quantity × price. Leave price blank for lines with no charge.</p>{% endif %}
-    {% if spec.has_hire_dates %}
-    <div class="row">
-      <button type="button" class="btn small" data-fill-dates="first">Hire dates → first row</button>
-      <button type="button" class="btn small" data-fill-dates="all">Hire dates → every row</button>
-    </div>
-    {% endif %}
-    <div class="table-wrap">
+    <div class="card-head"><h2>Items</h2>
+      {% if spec.has_hire_dates %}
+      <div class="actions">
+        <button type="button" class="btn ghost small" data-fill-dates="first">Hire dates → first row</button>
+        <button type="button" class="btn ghost small" data-fill-dates="all">Hire dates → every row</button>
+      </div>
+      {% endif %}</div>
+    <p class="muted small-text">{% if kind == 'work' %}Hours can be typed as <code>6H 45M</code>, <code>6:45</code> or <code>6.75</code>. A blank quantity counts as 1.
+      {% else %}Line total = quantity × price. Leave the price blank for lines with no charge.{% endif %}</p>
+    <div class="items-wrap">
     <table class="items" id="items">
       <thead><tr>
         {% for key, default, ctype, w, align in spec.columns %}
@@ -88,26 +87,28 @@
     </table>
     </div>
     <template id="row-template">{% with row = {} %}{% include "_item_row.html" %}{% endwith %}</template>
-    <button type="button" class="btn" id="add-row">+ Add row</button>
+    <div class="form-actions"><button type="button" class="btn secondary small" id="add-row">+ Add a row</button></div>
     {% if kind == 'work' %}
     <datalist id="line-types">{% for lt in t.line_types %}<option value="{{ lt }}">{% endfor %}</datalist>
     {% endif %}
 
     <table class="totals">
       <tr><th>{{ labels['subtotal'] }}</th><td id="subtotal">–</td></tr>
-      <tr><th>{{ labels['extra'] }}</th>
-          <td><input name="extra" id="extra" value="{{ data.extra }}" inputmode="decimal" placeholder="{{ t.blank_extra }}"></td></tr>
+      <tr><th><label for="extra">{{ labels['extra'] }}</label></th>
+          <td><input id="extra" name="extra" value="{{ data.extra }}" inputmode="decimal" placeholder="{{ t.blank_extra }}"></td></tr>
       <tr class="grand"><th>{{ labels['total_due'] }}</th><td id="total">–</td></tr>
     </table>
   </section>
 
-  <div class="actions sticky">
+  <div class="sticky-bar">
     {% if inv %}
-    <label class="check"><input type="checkbox" name="refresh_profile" value="1">
+    <label class="check small-text"><input type="checkbox" name="refresh_profile" value="1">
       Update business details / footer / logo to current settings</label>
     {% endif %}
-    <button class="btn" formaction="{{ url_for('invoice_preview', kind=kind) }}" formtarget="_blank">Preview PDF</button>
-    <button class="btn primary">Save invoice</button>
+    {% if inv %}<a class="btn ghost" href="{{ url_for('invoice_view', inv_id=inv.id) }}">Cancel</a>
+    {% else %}<a class="btn ghost" href="{{ url_for('invoice_list', kind=kind) }}">Cancel</a>{% endif %}
+    <button class="btn secondary" formaction="{{ url_for('invoice_preview', kind=kind) }}" formtarget="_blank">Preview PDF</button>
+    <button class="btn">{{ 'Save changes' if inv else 'Save invoice' }}</button>
   </div>
 </form>
 {% endblock %}

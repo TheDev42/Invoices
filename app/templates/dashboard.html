@@ -1,34 +1,43 @@
 {% extends "base.html" %}
 {% from "_macros.html" import invoice_table with context %}
+{% block title %}Dashboard{% endblock %}
 {% block content %}
-<div class="cards">
-  {% for k in KIND_ORDER %}
-  {% set s = sections[k] %}
-  <div class="card section-card">
-    <h2><a href="{{ url_for('invoice_list', kind=k) }}">{{ cfg.types[k].label }}</a></h2>
-    <dl>
-      <dt>Invoices</dt><dd>{{ s.count }}</dd>
-      <dt>Outstanding</dt><dd>{{ fmt_money(s.outstanding, cfg.global.currency) }}</dd>
-      <dt>Paid</dt><dd>{{ fmt_money(s.paid, cfg.global.currency) }}</dd>
-      <dt>Overdue</dt><dd class="{{ 'bad' if s.overdue }}">{{ s.overdue }}</dd>
-    </dl>
-    <div class="row">
-      <a class="btn primary" href="{{ url_for('invoice_new', kind=k) }}">New {{ cfg.types[k].label|lower }} invoice</a>
-      <a class="btn" href="{{ url_for('invoice_list', kind=k) }}">View all</a>
-    </div>
+{% set cur = cfg.global.currency %}
+<div class="page-head">
+  <div><h1>Dashboard</h1>
+    <div class="sub">Money owed and invoices that need doing something, across all three sections.</div></div>
+  <div class="actions">
+    {% for k in KIND_ORDER %}
+    <a class="btn {{ 'secondary' if not loop.first }}" href="{{ url_for('invoice_new', kind=k) }}">+ {{ cfg.types[k].label }} invoice</a>
+    {% endfor %}
   </div>
-  {% endfor %}
 </div>
 
 {% if not cfg.types.hire.business_name and not cfg.types.sales.business_name and not cfg.types.work.business_name %}
-<div class="flash warn">No business details set yet. Go to <a href="{{ url_for('settings') }}">Settings</a> and import your template file.</div>
+<div class="notice warn">No business details set yet. Go to <a href="{{ url_for('settings') }}">Settings</a> and import your template file.</div>
 {% endif %}
 
-{% if attention %}
-<h2>Needs attention</h2>
-{{ invoice_table(attention, show_kind=true, next='/') }}
-{% endif %}
+{% set colours = {'hire': 'var(--s1)', 'sales': 'var(--s2)', 'work': 'var(--s3)'} %}
+<div class="kpis">
+  {% for k in KIND_ORDER %}
+  {% set s = sections[k] %}
+  <a class="kpi" href="{{ url_for('invoice_list', kind=k, status='Unpaid') }}" style="--c: {{ colours[k] }}">
+    <span class="value">{{ fmt_money(s.outstanding, cur) }}</span>
+    <span class="label"><span class="dot"></span>{{ cfg.types[k].label }} outstanding</span>
+    <span class="note">{{ s.count }} invoice{{ '' if s.count == 1 else 's' }} · {{ fmt_money(s.paid, cur) }} paid</span>
+  </a>
+  {% endfor %}
+  {% set overdue = sections.values()|sum(attribute='overdue') %}
+  <div class="kpi" style="--c: var(--critical)">
+    <span class="value {{ 'bad' if overdue }}">{{ overdue }}</span>
+    <span class="label"><span class="dot"></span>Overdue</span>
+    <span class="note">Unpaid past their due date</span>
+  </div>
+</div>
 
-<h2>Recently changed</h2>
+<div class="card-head section-gap"><h2>Needs attention</h2><span class="muted small-text">Overdue, or tagged "Needs …"</span></div>
+{{ invoice_table(attention, show_kind=true, next='/', empty='Nothing needs attention.') }}
+
+<div class="card-head section-gap"><h2>Recently changed</h2></div>
 {{ invoice_table(recent, show_kind=true, next='/') }}
 {% endblock %}

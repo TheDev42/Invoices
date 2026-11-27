@@ -232,6 +232,13 @@ def csrf_token():
     return session["csrf"]
 
 
+@app.template_filter("nice")
+def nice_label(text):
+    """'F.O.B. POINT' -> 'F.O.B. Point', 'PAYMENT REF' -> 'Payment Ref' for form labels."""
+    words = str(text or "").replace(":", "").split()
+    return " ".join(w if "." in w or "&" in w else w.capitalize() for w in words)
+
+
 @app.context_processor
 def inject():
     return {

@@ -4,15 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Log in · Invoices</title>
+  <script>try { if (JSON.parse(localStorage.getItem('theme')) === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}</script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="login-page">
-  <form method="post" class="card login">
-    <h1>Invoices</h1>
-    {% if error %}<div class="flash warn">{{ error }}</div>{% endif %}
-    <label>Username <input name="username" autocomplete="username" required autofocus></label>
-    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-    <button class="primary">Log in</button>
+  <form method="post" class="card">
+    <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v14a1 1 0 01-1 1H6a1 1 0 01-1-1V3a1 1 0 011-1z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg></span>Invoices</div>
+    {% if error %}<div class="error-box">{{ error }}</div>{% endif %}
+    <div class="field"><label for="u">Username</label><input id="u" name="username" autocomplete="username" required autofocus></div>
+    <div class="field"><label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn">Log in</button>
   </form>
 </body>
 </html>

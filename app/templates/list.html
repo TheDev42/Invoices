@@ -2,35 +2,40 @@
 {% from "_macros.html" import invoice_table with context %}
 {% block title %}{{ cfg.types[kind].label }} invoices{% endblock %}
 {% block content %}
+{% set cur = cfg.global.currency %}
 <div class="page-head">
-  <h1>{{ cfg.types[kind].label }} invoices</h1>
-  <a class="btn primary" href="{{ url_for('invoice_new', kind=kind) }}">New invoice</a>
+  <div><h1>{{ cfg.types[kind].label }} invoices</h1>
+    <div class="sub">Next new invoice: #{{ cfg.types[kind].next_number }} · {{ cfg.types[kind].ref_prefix }}{{ (cfg.types[kind].next_ref|string).zfill(cfg.types[kind].ref_padding|int) }}</div></div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('settings_type', kind=kind) }}">Settings</a>
+    <a class="btn" href="{{ url_for('invoice_new', kind=kind) }}">+ New invoice</a>
+  </div>
 </div>
 
-<form class="filters" method="get">
-  <input name="q" value="{{ q }}" placeholder="Search client, item, ref…">
-  <select name="status">
+<form class="toolbar" method="get">
+  <div class="grow"><input type="search" name="q" value="{{ q }}" placeholder="Search client, item, ref…" aria-label="Search"></div>
+  <select name="status" aria-label="Status">
     <option value="">All statuses</option>
     {% for s in ['Unpaid', 'Overdue'] + cfg.global.statuses %}
     <option {{ 'selected' if s == status }}>{{ s }}</option>
     {% endfor %}
   </select>
-  <select name="tag">
+  <select name="tag" aria-label="Tag">
     <option value="">All tags</option>
     {% for t in (cfg.global.tags + used_tags)|unique %}
     <option {{ 'selected' if t == tag }}>{{ t }}</option>
     {% endfor %}
   </select>
-  <button class="btn">Filter</button>
-  {% if q or status or tag %}<a href="{{ url_for('invoice_list', kind=kind) }}">Clear</a>{% endif %}
+  <button class="btn secondary">Filter</button>
+  {% if q or status or tag %}<a class="btn ghost" href="{{ url_for('invoice_list', kind=kind) }}">Clear</a>{% endif %}
 </form>
 
-<p class="muted">
-  {{ summary.count }} invoice{{ '' if summary.count == 1 else 's' }} ·
-  Outstanding {{ fmt_money(summary.outstanding, cfg.global.currency) }} ·
-  Paid {{ fmt_money(summary.paid, cfg.global.currency) }}
-  {% if summary.overdue %} · <span class="bad">{{ summary.overdue }} overdue</span>{% endif %}
-</p>
+<div class="job-totals summary-line">
+  <span class="job-total"><span class="lbl">Invoices</span><strong>{{ summary.count }}</strong></span>
+  <span class="job-total"><span class="lbl">Outstanding</span><strong>{{ fmt_money(summary.outstanding, cur) }}</strong></span>
+  <span class="job-total"><span class="lbl">Paid</span><strong>{{ fmt_money(summary.paid, cur) }}</strong></span>
+  {% if summary.overdue %}<span class="job-total"><span class="lbl">Overdue</span><strong class="bad">{{ summary.overdue }}</strong></span>{% endif %}
+</div>
 
-{{ invoice_table(invoices) }}
+{{ invoice_table(invoices, empty=('No invoices match.' if q or status or tag else 'No invoices yet.')) }}
 {% endblock %}

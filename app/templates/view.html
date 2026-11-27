@@ -3,62 +3,67 @@
 {% set g = cfg.global %}
 {% block title %}{{ inv.ref or inv.number }} · {{ cfg.types[kind].label }}{% endblock %}
 {% block content %}
+<div class="crumbs"><a href="{{ url_for('invoice_list', kind=kind) }}">{{ cfg.types[kind].label }}</a> / {{ inv.ref or ('#' ~ inv.number) }}</div>
 <div class="page-head">
-  <h1>{{ cfg.types[kind].label }} invoice #{{ inv.number }} <small>{{ inv.ref }}</small></h1>
-  <div class="row">
-    <a class="btn primary" href="{{ url_for('invoice_pdf', inv_id=inv.id, download=1) }}">Download PDF</a>
-    <a class="btn" href="{{ url_for('invoice_pdf', inv_id=inv.id) }}" target="_blank">Open PDF</a>
-    <a class="btn" href="{{ url_for('invoice_edit', inv_id=inv.id) }}">Edit</a>
-    <a class="btn" href="{{ url_for('invoice_new', kind=kind, **{'from': inv.id}) }}">Duplicate</a>
+  <div><h1>{{ inv.client or 'Invoice' }} <small>#{{ inv.number }} · <span class="ref">{{ inv.ref }}</span></small></h1>
+    <div class="sub">{{ status_badge(inv) }} {{ tag_chips(inv) }}</div></div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('invoice_new', kind=kind, **{'from': inv.id}) }}">Duplicate</a>
+    <a class="btn secondary" href="{{ url_for('invoice_edit', inv_id=inv.id) }}">Edit</a>
+    <a class="btn secondary" href="{{ url_for('invoice_pdf', inv_id=inv.id) }}" target="_blank">Open PDF</a>
+    <a class="btn" href="{{ url_for('invoice_pdf', inv_id=inv.id, download=1) }}">Download PDF</a>
   </div>
 </div>
 
-<div class="view-grid">
-  <div>
+<div class="job-totals summary-line">
+  <span class="job-total"><span class="lbl">Subtotal</span><strong>{{ fmt_money(calc.subtotal, g.currency) }}</strong></span>
+  <span class="job-total"><span class="lbl">{{ inv.profile.type.labels.extra|nice }}</span><strong>{{ fmt_money(calc.extra, g.currency) if calc.extra is not none else '—' }}</strong></span>
+  <span class="job-total"><span class="lbl">Total due</span><strong>{{ fmt_money(calc.total, g.currency) }}</strong></span>
+</div>
+
+<div class="grid side">
+  <div class="stack">
     <section class="card">
-      <dl class="facts">
+      <h2>Details</h2>
+      <dl class="dl">
         <dt>Client</dt><dd>{{ inv.client or '—' }}</dd>
         <dt>Date</dt><dd>{{ fmt_date(inv.inv_date, g.date_format) }}</dd>
-        <dt>Due</dt><dd>{{ fmt_date(inv.due_date, g.date_format) if inv.due_date else '—' }}</dd>
-        <dt>Subtotal</dt><dd>{{ fmt_money(calc.subtotal, g.currency) }}</dd>
-        <dt>{{ inv.profile.type.labels.extra|title }}</dt><dd>{{ fmt_money(calc.extra, g.currency) if calc.extra is not none else '—' }}</dd>
-        <dt>Total due</dt><dd><strong>{{ fmt_money(calc.total, g.currency) }}</strong></dd>
+        <dt>Due</dt><dd>{{ fmt_date(inv.due_date, g.date_format) if inv.due_date else '—' }}{% if is_overdue(inv) %} <span class="bad">overdue</span>{% endif %}</dd>
+        {% if inv.paid_date %}<dt>Paid on</dt><dd>{{ fmt_date(inv.paid_date, g.date_format) }}</dd>{% endif %}
         <dt>File name</dt><dd><code>{{ filename }}</code></dd>
-        <dt>Status</dt><dd>{{ status_badge(inv) }} {% if inv.paid_date %}<span class="muted">paid {{ fmt_date(inv.paid_date, g.date_format) }}</span>{% endif %}</dd>
-        <dt>Tags</dt><dd>{{ tag_chips(inv) or '—' }}</dd>
+        {% if inv.notes %}<dt>Notes</dt><dd style="white-space: pre-wrap">{{ inv.notes }}</dd>{% endif %}
       </dl>
     </section>
 
     <section class="card">
       <h2>Status &amp; tags</h2>
-      <form method="post" action="{{ url_for('invoice_status', inv_id=inv.id) }}">
+      <form method="post" action="{{ url_for('invoice_status', inv_id=inv.id) }}" class="stack">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-        <div class="grid two">
-          <label>Status
-            <select name="status">
+        <div class="form-grid cols-2">
+          <div class="field"><label for="st">Status</label>
+            <select id="st" name="status">
               {% for s in (g.statuses + [inv.status])|unique %}<option {{ 'selected' if s == inv.status }}>{{ s }}</option>{% endfor %}
-            </select>
-          </label>
-          <label>Paid on <input type="date" name="paid_date" value="{{ inv.paid_date or '' }}"></label>
+            </select></div>
+          <div class="field"><label for="pd">Paid on</label><input id="pd" type="date" name="paid_date" value="{{ inv.paid_date or '' }}"></div>
         </div>
-        <fieldset class="tags">
-          <legend>Tags</legend>
-          {% for tag in (g.tags + inv.tags)|unique %}
-          <label class="chip-check"><input type="checkbox" name="tags" value="{{ tag }}" {{ 'checked' if tag in inv.tags }}> {{ tag }}</label>
-          {% endfor %}
-          <input name="new_tags" placeholder="Add other tags, comma separated">
-        </fieldset>
-        <label>Private notes (not on the PDF)
-          <textarea name="notes" rows="3">{{ inv.notes }}</textarea>
-        </label>
-        <button class="btn primary">Save status</button>
+        <div class="field"><span class="lbl">Tags</span>
+          <div class="tag-picks">
+            {% for tag in (g.tags + inv.tags)|unique %}
+            <label class="check"><input type="checkbox" name="tags" value="{{ tag }}" {{ 'checked' if tag in inv.tags }}> {{ tag }}</label>
+            {% endfor %}
+          </div>
+          <input type="text" name="new_tags" placeholder="Add other tags, comma separated" aria-label="New tags"></div>
+        <div class="field"><label for="nt">Private notes</label>
+          <textarea id="nt" name="notes" rows="3">{{ inv.notes }}</textarea>
+          <span class="hint">Not printed on the PDF.</span></div>
+        <div><button class="btn">Save status</button></div>
       </form>
     </section>
 
     <form method="post" action="{{ url_for('invoice_delete', inv_id=inv.id) }}"
           onsubmit="return confirm('Delete this invoice permanently?');">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <button class="btn danger">Delete invoice</button>
+      <button class="btn danger small">Delete invoice</button>
     </form>
   </div>
   <iframe class="pdf-preview" src="{{ url_for('invoice_pdf', inv_id=inv.id) }}#view=FitH" title="PDF preview"></iframe>

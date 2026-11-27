@@ -4,21 +4,21 @@
     {%- if ctype == 'calc' -%}
       <span class="line-total"></span>
     {%- elif ctype == 'money' -%}
-      <input name="col_{{ key }}" value="{{ row[key] }}" class="price" inputmode="decimal">
+      <input type="text" name="col_{{ key }}" value="{{ row[key] }}" class="price" inputmode="decimal" aria-label="{{ default|title }}">
     {%- elif ctype == 'qty' -%}
-      <input name="col_{{ key }}" value="{{ row[key] }}" class="qty">
+      <input type="text" name="col_{{ key }}" value="{{ row[key] }}" class="qty" aria-label="{{ default|title }}">
     {%- elif ctype == 'date' -%}
-      <input name="col_{{ key }}" value="{{ row[key] }}" type="date">
+      <input type="date" name="col_{{ key }}" value="{{ row[key] }}" aria-label="{{ default|title }}">
     {%- elif ctype == 'linetype' -%}
-      <input name="col_{{ key }}" value="{{ row[key] }}" list="line-types">
+      <input type="text" name="col_{{ key }}" value="{{ row[key] }}" list="line-types" aria-label="{{ default|title }}">
     {%- else -%}
-      <input name="col_{{ key }}" value="{{ row[key] }}" class="{{ 'dates' if key == 'dates' }}">
+      <input type="text" name="col_{{ key }}" value="{{ row[key] }}" class="{{ 'dates' if key == 'dates' }}" aria-label="{{ default|title }}">
     {%- endif -%}
   </td>
   {%- endfor %}
-  <td class="row-actions">
-    <button type="button" class="icon" data-move="-1" title="Move up">↑</button>
-    <button type="button" class="icon" data-move="1" title="Move down">↓</button>
-    <button type="button" class="icon danger" data-remove title="Remove row">✕</button>
-  </td>
+  <td class="row-actions"><span class="reorder-move">
+    <button type="button" class="btn ghost small" data-move="-1" aria-label="Move up">↑</button>
+    <button type="button" class="btn ghost small" data-move="1" aria-label="Move down">↓</button>
+    <button type="button" class="btn ghost small" data-remove aria-label="Remove row">✕</button>
+  </span></td>
 </tr>

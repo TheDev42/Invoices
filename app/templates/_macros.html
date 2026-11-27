@@ -1,47 +1,53 @@
 {% macro status_badge(inv) -%}
-  {%- if is_overdue(inv) -%}<span class="badge overdue">Overdue</span>{%- endif -%}
-  <span class="badge s-{{ inv.status|lower|replace(' ', '-') }}">{{ inv.status }}</span>
+  {%- if is_overdue(inv) -%}<span class="badge st-overdue"><span class="ico">!</span>Overdue</span>{%- endif -%}
+  {%- set s = inv.status|lower|replace(' ', '-') -%}
+  {%- set known = s in ('draft', 'sent', 'paid', 'cancelled') -%}
+  <span class="badge {{ 'st-' ~ s if known else 'st-other' }}"><span class="ico">
+    {%- if s == 'paid' %}✓{% elif s == 'sent' %}→{% elif s == 'cancelled' %}✕{% else %}●{% endif -%}
+  </span>{{ inv.status }}</span>
 {%- endmacro %}
 
 {% macro tag_chips(inv) -%}
-  {%- for t in inv.tags %}<span class="chip">{{ t }}</span>{% endfor -%}
+  {%- for t in inv.tags %}<span class="chip {{ 'need' if t.lower().startswith('needs') }}">{{ t }}</span>{% endfor -%}
 {%- endmacro %}
 
-{% macro invoice_table(invoices, show_kind=false, next=None) %}
-<table class="list">
+{% macro invoice_table(invoices, show_kind=false, next=None, empty='No invoices yet.') %}
+<div class="table-wrap">
+<table class="data">
   <thead><tr>
     {% if show_kind %}<th>Type</th>{% endif %}
-    <th>#</th><th>Ref</th><th>Client</th><th>Date</th><th>Due</th>
-    <th class="num">Total</th><th>Status</th><th>Tags</th><th></th>
+    <th>Invoice</th><th>Client</th><th class="hide-sm">Date</th><th class="hide-sm">Due</th>
+    <th class="num">Total</th><th>Status</th><th class="hide-sm">Tags</th><th></th>
   </tr></thead>
   <tbody>
   {% for inv in invoices %}
     {% set g = cfg.global %}
     <tr>
       {% if show_kind %}<td>{{ cfg.types[inv.kind].label }}</td>{% endif %}
-      <td><a href="{{ url_for('invoice_view', inv_id=inv.id) }}">{{ inv.number }}</a></td>
-      <td><a href="{{ url_for('invoice_view', inv_id=inv.id) }}">{{ inv.ref }}</a></td>
-      <td>{{ inv.client }}</td>
-      <td>{{ fmt_date(inv.inv_date, g.date_format) }}</td>
-      <td>{{ fmt_date(inv.due_date, g.date_format) if inv.due_date else '' }}</td>
-      <td class="num">{{ fmt_money(Decimal(inv.total), g.currency) }}</td>
+      <td><a class="ref" href="{{ url_for('invoice_view', inv_id=inv.id) }}">{{ inv.ref or ('#' ~ inv.number) }}</a>
+        <div class="cell-sub">#{{ inv.number }}</div></td>
+      <td><div class="cell-main">{{ inv.client or '—' }}</div></td>
+      <td class="hide-sm">{{ fmt_date(inv.inv_date, g.date_format) }}</td>
+      <td class="hide-sm">{{ fmt_date(inv.due_date, g.date_format) if inv.due_date else '—' }}</td>
+      <td class="num"><strong>{{ fmt_money(Decimal(inv.total), g.currency) }}</strong></td>
       <td>{{ status_badge(inv) }}</td>
-      <td>{{ tag_chips(inv) }}</td>
-      <td class="actions">
-        <a class="btn small" href="{{ url_for('invoice_pdf', inv_id=inv.id, download=1) }}">PDF</a>
+      <td class="hide-sm">{{ tag_chips(inv) }}</td>
+      <td class="num nowrap">
+        <a class="btn ghost small" href="{{ url_for('invoice_pdf', inv_id=inv.id, download=1) }}">PDF</a>
         {% if inv.status not in ('Paid', 'Cancelled') %}
-        <form method="post" action="{{ url_for('invoice_quick', inv_id=inv.id) }}" class="inline">
+        <form method="post" action="{{ url_for('invoice_quick', inv_id=inv.id) }}" class="inline-form">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="paid">
           <input type="hidden" name="next" value="{{ next or request.full_path }}">
-          <button class="btn small">Mark paid</button>
+          <button class="btn secondary small">Mark paid</button>
         </form>
         {% endif %}
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="10" class="empty">No invoices yet.</td></tr>
+    <tr><td colspan="9" class="empty">{{ empty }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% endmacro %}
