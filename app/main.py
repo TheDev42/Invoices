@@ -14,7 +14,7 @@ from decimal import Decimal
 from flask import (Flask, Response, abort, flash, jsonify, redirect, render_template, request,
                    send_file, session, url_for)
 
-from . import db
+from . import api, db
 from .extract import extract
 from .calc import client_name, compute, due_date, fmt_date, fmt_money, money
 from .kinds import AUTO_INFO, KIND_ORDER, KINDS, merge_config
@@ -45,6 +45,8 @@ app.config.update(
 )
 APP_USERNAME = os.environ.get("APP_USERNAME", "admin")
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
+# Key the network Dashboard sends (X-API-Key header or ?key=) to read /api/v1/dashboard without logging in
+API_KEY = os.environ.get("API_KEY", "")
 NEEDS_DETAILS = "Needs details"
 
 db.init_db()
@@ -405,6 +407,15 @@ def duplicate_number_warning(kind, number, exclude_id=None):
 def guard():
     if request.endpoint in ("login", "static", "health"):
         return None
+    if request.endpoint == "api_dashboard":
+        given = request.headers.get("X-API-Key") or request.args.get("key") or ""
+        if API_KEY:
+            if not hmac.compare_digest(given, API_KEY):
+                return jsonify(error="Wrong or missing API key"), 401
+            return None
+        if APP_PASSWORD and not session.get("auth"):
+            return jsonify(error="Set API_KEY in .env so the Dashboard can read this"), 401
+        return None
     if APP_PASSWORD and not session.get("auth"):
         return redirect(url_for("login", next=request.full_path))
     if request.method == "POST":
@@ -447,6 +458,13 @@ def inject():
 @app.route("/health")
 def health():
     return "ok"
+
+
+@app.route("/api/v1/dashboard")
+def api_dashboard():
+    resp = jsonify(api.build(all_invoices(), db.load_config(), is_overdue))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.route("/login", methods=["GET", "POST"])

@@ -82,6 +82,14 @@ If the site is reachable from outside your network, put it behind a reverse
 proxy with HTTPS (Caddy, Nginx Proxy Manager, Traefik, Cloudflare Tunnel...) and
 set `SECURE_COOKIES=1` in `.env`. Always keep `APP_PASSWORD` set.
 
+## Dashboard summary
+
+`GET /api/v1/dashboard` is a read-only summary for the network Dashboard: paid / outstanding / overdue totals, this month
+and year, each section (hire, sales, work), and lists of overdue, due-soon, unpaid and recently paid invoices. Because the
+site has a login, the Dashboard needs a key: set `API_KEY` in `.env` (e.g. `python3 -c "import secrets; print(secrets.token_hex(16))"`),
+restart, and type the same key into the Dashboard's *Settings → Apps*. Without `API_KEY`, that address answers only when
+`APP_PASSWORD` is empty.
+
 ## Formatting in footer and comments
 
 - `**bold**`, `*italic*`, `***bold italic***`, `__underline__`
