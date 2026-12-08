@@ -86,6 +86,11 @@
 
   form.addEventListener("input", recalc);
 
+  // "Add a new term" is only a menu action - never send it as the value.
+  form.addEventListener("submit", () => {
+    form.querySelectorAll("select[data-terms]").forEach((s) => { if (s.value === "__new__") s.value = ""; });
+  });
+
   // Enter in an item field should not submit the whole form.
   form.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
@@ -118,6 +123,48 @@
       form.elements[to].value = form.elements[from].value;
     })
   );
+
+  // ---- payment terms: pick one from settings, or add a new one ----
+  document.querySelectorAll("select[data-terms]").forEach((sel) => {
+    let last = sel.value;
+    sel.addEventListener("change", () => {
+      if (sel.value !== "__new__") { last = sel.value; return; }
+      const term = (prompt("New payment term (it's saved for future invoices too):") || "").trim();
+      if (!term) { sel.value = last; return; }
+      let opt = [...sel.options].find((o) => o.value.toLowerCase() === term.toLowerCase());
+      if (!opt) {
+        opt = new Option(term, term);
+        sel.insertBefore(opt, sel.querySelector('option[value=""]'));
+      }
+      sel.value = last = opt.value;
+    });
+  });
+
+  // ---- payment ref follows the customer's surname until it's typed over ----
+  const refInput = form.querySelector("[data-payment-ref]");
+  if (refInput) {
+    const NOT_SURNAMES = new Set(["ltd", "limited", "plc", "llp", "llc", "inc", "co", "company",
+      "and", "&", "mr", "mrs", "ms", "miss", "dr", "jr", "sr"]);
+    const nameSource = () => {
+      const el = form.elements;
+      if (el.person && el.person.value.trim()) return el.person.value;
+      if (el.company) return el.company.value;
+      return el.to ? el.to.value.trim().split(/\r?\n/)[0] : "";
+    };
+    const surname = () => {
+      const words = String(nameSource() || "").split(/[\s,.]+/).filter(Boolean);
+      while (words.length && NOT_SURNAMES.has(words[words.length - 1].toLowerCase())) words.pop();
+      return words.length ? words[words.length - 1] : "";
+    };
+    let auto = !refInput.value.trim() || refInput.value.trim() === surname();
+    refInput.addEventListener("input", () => { auto = !refInput.value.trim(); });
+    const update = () => { if (auto) refInput.value = surname(); };
+    ["to", "person", "company"].forEach((n) => {
+      const el = form.elements[n];
+      if (el) el.addEventListener("input", update);
+    });
+    update();
+  }
 
   // ---- suggestions from items used on earlier invoices ----
   const sugEl = document.getElementById("item-suggestions");

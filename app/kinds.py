@@ -80,6 +80,9 @@ KIND_ORDER = ["hire", "sales", "work"]
 # Info-table fields that are filled automatically rather than typed.
 AUTO_INFO = {"our_ref", "info_date"}
 
+# The info-table field that holds the payment terms on each type.
+TERMS_KEY = {"hire": "payment", "sales": "terms", "work": "terms"}
+
 
 def default_labels(kind):
     k = KINDS[kind]
@@ -133,6 +136,8 @@ DEFAULT_CONFIG = {
         "statuses": ["Draft", "Sent", "Paid", "Cancelled"],
         "tags": ["Needs Dispatch", "Dispatched", "Awaiting Collection",
                  "Collected", "Returned", "Chased"],
+        # payment terms offered in a drop-down on the invoice form
+        "payment_terms": ["Before Dispatch", "Due on receipt", "Net7", "Net14", "Net30"],
     },
     "types": {
         "hire": _type_defaults(
@@ -144,7 +149,7 @@ DEFAULT_CONFIG = {
             "sales", "Sales", "INVOICE #", "ORD", 5, "Sale_{ref}",
             0, "invoice", 8,
             {"salesperson": "", "shipped_via": "Local", "fob": "Drop Off",
-             "terms": "Due on receipt", "payment_ref": "",
+             "terms": "Before Dispatch", "payment_ref": "",
              "comments": "Local Pickup Or Delivery"}),
         "work": _type_defaults(
             "work", "Work", "INVOICE #", "RATE", 4, "Work_{ref}",

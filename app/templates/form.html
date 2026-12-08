@@ -2,6 +2,7 @@
 {% set spec = KINDS[kind] %}
 {% set t = cfg.types[kind] %}
 {% set labels = (inv.profile.type.labels if inv else t.labels) %}
+{% set terms_key = TERMS_KEY[kind] %}
 {% block title %}{{ 'Edit' if inv else 'New' }} {{ t.label }} invoice{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('invoice_list', kind=kind) }}">{{ t.label }}</a> /
@@ -10,6 +11,9 @@
   <div><h1>{{ 'Edit' if inv else 'New' }} {{ t.label|lower }} invoice</h1>
     <div class="sub">Fill in the boxes – totals are worked out for you and laid out on the PDF.</div></div>
 </div>
+{% if duplicated %}
+<div class="notice">Copied from an earlier invoice – customer, details and items are filled in. Change the items and save; it gets a new number.</div>
+{% endif %}
 
 <form method="post" id="invoice-form" autocomplete="off" class="stack"
       data-currency="{{ cfg.global.currency }}" data-date-format="{{ cfg.global.date_format }}">
@@ -57,10 +61,28 @@
   <section class="card">
     <h2>Details</h2>
     <div class="form-grid">
+      <div class="field"><label for="f-email">Customer email</label>
+        <input id="f-email" name="email" type="email" value="{{ data.email or '' }}" list="known-emails" placeholder="name@example.com">
+        <span class="hint">Saved with the invoice. Not printed on the PDF.</span></div>
       {% for key, default in spec.info if key not in ('our_ref', 'info_date') %}
-      <div class="field"><label for="f-{{ key }}">{{ labels['info.' ~ key]|nice }}</label><input id="f-{{ key }}" name="{{ key }}" value="{{ data[key] }}"></div>
+      <div class="field"><label for="f-{{ key }}">{{ labels['info.' ~ key]|nice }}</label>
+        {% if key == terms_key %}
+        <select id="f-{{ key }}" name="{{ key }}" data-terms>
+          {% for term in (cfg.global.payment_terms + ([data[key]] if data[key] else []))|unique %}
+          <option {{ 'selected' if term == data[key] }}>{{ term }}</option>
+          {% endfor %}
+          <option value="" {{ 'selected' if not data[key] }}>(none)</option>
+          <option value="__new__">+ Add a new payment term…</option>
+        </select>
+        {% elif key == 'payment_ref' %}
+        <input id="f-{{ key }}" name="{{ key }}" value="{{ data[key] }}" data-payment-ref>
+        <span class="hint">Filled in with the customer's surname.</span>
+        {% else %}
+        <input id="f-{{ key }}" name="{{ key }}" value="{{ data[key] }}">
+        {% endif %}</div>
       {% endfor %}
     </div>
+    <datalist id="known-emails">{% for e in emails or [] %}<option value="{{ e }}">{% endfor %}</datalist>
   </section>
 
   <section class="card">

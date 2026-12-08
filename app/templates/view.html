@@ -9,7 +9,7 @@
     <div class="sub">{{ status_badge(inv) }} {{ tag_chips(inv) }}</div></div>
   <div class="actions">
     {% set has_pdf = not inv.data.manual or inv.data.has_pdf %}
-    {% if not inv.data.manual %}<a class="btn ghost" href="{{ url_for('invoice_new', kind=kind, **{'from': inv.id}) }}">Duplicate</a>{% endif %}
+    <a class="btn secondary" href="{{ url_for('invoice_new', kind=kind, **{'from': inv.id}) }}" title="New invoice for the same customer">Duplicate</a>
     <a class="btn secondary" href="{{ url_for('invoice_edit', inv_id=inv.id) }}">Edit</a>
     {% if has_pdf %}
     <a class="btn secondary" href="{{ url_for('invoice_pdf', inv_id=inv.id) }}" target="_blank">Open PDF</a>
@@ -31,6 +31,7 @@
       <dl class="dl">
         {% if inv.data.name %}<dt>Name</dt><dd>{{ inv.data.name }}</dd>{% endif %}
         <dt>Client</dt><dd>{{ inv.client or '—' }}</dd>
+        <dt>Email</dt><dd>{% if inv.data.email %}<a href="mailto:{{ inv.data.email }}">{{ inv.data.email }}</a>{% else %}<a class="muted" href="{{ url_for('invoice_edit', inv_id=inv.id) }}">Add one</a>{% endif %}</dd>
         {% if inv.data.manual %}<dt>Source</dt><dd>Added manually{{ '' if inv.data.has_pdf else ' · no PDF attached' }}</dd>
         {% if inv.data.description %}<dt>For</dt><dd style="white-space: pre-wrap">{{ inv.data.description }}</dd>{% endif %}{% endif %}
         <dt>Date</dt><dd>{{ fmt_date(inv.inv_date, g.date_format) }}</dd>

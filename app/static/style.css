@@ -173,6 +173,9 @@ a.kpi:hover { text-decoration: none; border-color: var(--accent); }
 .kpi .label { color: var(--ink-2); font-size: .82rem; font-weight: 500; display: flex; align-items: center; gap: 6px; order: 2; margin-top: 4px; }
 .kpi .value { font-size: 1.75rem; font-weight: 700; line-height: 1.15; order: 1; }
 .kpi .note { color: var(--ink-2); font-size: .95rem; font-weight: 600; order: 3; margin-top: 2px; }
+.kpi.split .kpi-main { display: flex; flex-direction: column; color: inherit; border-radius: 6px; }
+.kpi.split a.kpi-main:hover, .kpi.split a.note:hover { text-decoration: none; color: var(--accent); }
+.kpi.split a.note { display: block; }
 .kpi .dot { width: 9px; height: 9px; border-radius: 3px; background: var(--c, var(--muted)); flex: none; }
 
 /* ---------- tables ---------- */

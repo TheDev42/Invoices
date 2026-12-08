@@ -49,6 +49,9 @@
         <div class="field"><label for="tgs">Tag shortcuts (one per line)</label>
           <textarea id="tgs" name="tags" rows="5">{{ g.tags|join('\n') }}</textarea>
           <span class="hint">Tags starting with "Needs" show on the dashboard.</span></div>
+        <div class="field"><label for="pts">Payment terms (one per line)</label>
+          <textarea id="pts" name="payment_terms" rows="5">{{ g.payment_terms|join('\n') }}</textarea>
+          <span class="hint">Offered in a drop-down on each invoice. Pick the automatic one per type in its settings.</span></div>
       </div>
       <div class="form-actions"><button class="btn">Save</button></div>
     </form>

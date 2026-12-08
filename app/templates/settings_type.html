@@ -72,6 +72,16 @@
         {% for key, value in t.defaults.items() %}
         <div class="field {{ 'wide' if key == 'comments' }}"><label for="def-{{ key }}">{{ t.labels.get('info.' ~ key, key|replace('_', ' '))|nice }}</label>
           {% if key == 'comments' %}<textarea id="def-{{ key }}" name="default.{{ key }}" rows="2">{{ value }}</textarea>
+          {% elif key == TERMS_KEY[kind] %}
+          <select id="def-{{ key }}" name="default.{{ key }}">
+            <option value="" {{ 'selected' if not value }}>(none)</option>
+            {% for term in (cfg.global.payment_terms + ([value] if value else []))|unique %}
+            <option {{ 'selected' if term == value }}>{{ term }}</option>
+            {% endfor %}
+          </select>
+          <span class="hint">Automatic payment term. Add more under Settings → Payment terms.</span>
+          {% elif key == 'payment_ref' %}<input id="def-{{ key }}" name="default.{{ key }}" value="{{ value }}" placeholder="Customer's surname">
+          <span class="hint">Leave blank to use the customer's surname.</span>
           {% else %}<input id="def-{{ key }}" name="default.{{ key }}" value="{{ value }}">{% endif %}</div>
         {% endfor %}
         {% if kind == 'work' %}

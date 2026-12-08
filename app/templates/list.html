@@ -13,21 +13,20 @@
   </div>
 </div>
 
-<form class="toolbar" method="get">
-  <div class="grow"><input type="search" name="q" value="{{ q }}" placeholder="Search client, item, ref…" aria-label="Search"></div>
-  <select name="status" aria-label="Status">
+<form class="toolbar" method="get" id="list-filter">
+  <div class="grow"><input type="search" name="q" value="{{ q }}" placeholder="Search client, item, ref… (press Enter)" aria-label="Search"></div>
+  <select name="status" aria-label="Status" onchange="this.form.submit()">
     <option value="">All statuses</option>
     {% for s in ['Unpaid', 'Overdue'] + cfg.global.statuses %}
     <option {{ 'selected' if s == status }}>{{ s }}</option>
     {% endfor %}
   </select>
-  <select name="tag" aria-label="Tag">
+  <select name="tag" aria-label="Tag" onchange="this.form.submit()">
     <option value="">All tags</option>
     {% for t in (cfg.global.tags + used_tags)|unique %}
     <option {{ 'selected' if t == tag }}>{{ t }}</option>
     {% endfor %}
   </select>
-  <button class="btn secondary">Filter</button>
   {% if q or status or tag %}<a class="btn ghost" href="{{ url_for('invoice_list', kind=kind) }}">Clear</a>{% endif %}
 </form>
 

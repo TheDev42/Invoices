@@ -17,7 +17,7 @@ from flask import (Flask, Response, abort, flash, jsonify, redirect, render_temp
 from . import api, db
 from .extract import extract
 from .calc import client_name, compute, due_date, fmt_date, fmt_money, money
-from .kinds import AUTO_INFO, KIND_ORDER, KINDS, merge_config
+from .kinds import AUTO_INFO, KIND_ORDER, KINDS, TERMS_KEY, merge_config
 from .pdf import render
 
 app = Flask(__name__)
@@ -117,6 +117,37 @@ def is_overdue(inv):
     return inv["due_date"] < date.today().isoformat()
 
 
+_NOT_SURNAMES = {"ltd", "limited", "plc", "llp", "llc", "inc", "co", "company", "and", "&",
+                 "mr", "mrs", "ms", "miss", "dr", "jr", "sr"}
+
+
+def surname(kind, data):
+    """The customer's surname, for the payment reference: the last word of their
+    name (work: the person, otherwise the first line of the address)."""
+    name = (data.get("person") or "").strip() if kind == "work" else ""
+    name = name or client_name(kind, data)
+    words = [w for w in re.split(r"[\s,.]+", name) if w]
+    while words and words[-1].lower() in _NOT_SURNAMES:
+        words.pop()
+    return words[-1] if words else ""
+
+
+def known_emails():
+    """Email addresses saved on earlier invoices, most recent first."""
+    conn = db.connect()
+    try:
+        rows = conn.execute("SELECT data FROM invoices ORDER BY updated_at DESC").fetchall()
+    finally:
+        conn.close()
+    seen, out = set(), []
+    for row in rows:
+        email = (json.loads(row["data"]).get("email") or "").strip()
+        if email and email.lower() not in seen:
+            seen.add(email.lower())
+            out.append(email)
+    return out
+
+
 def form_to_data(kind):
     f, spec = request.form, KINDS[kind]
     try:
@@ -131,6 +162,7 @@ def form_to_data(kind):
         "name": f.get("name", "").strip(),
         "filename": f.get("filename", "").strip(),
         "extra": f.get("extra", "").strip(),
+        "email": f.get("email", "").strip(),
     }
     for key, _ in spec["addresses"]:
         data[key] = f.get(key, "").strip()
@@ -150,6 +182,8 @@ def form_to_data(kind):
         if any(v for k, v in row.items() if k != "type"):
             items.append(row)
     data["items"] = items
+    if "payment_ref" in data and not data["payment_ref"]:
+        data["payment_ref"] = surname(kind, data)
     return data
 
 
@@ -195,6 +229,7 @@ def manual_form_data(kind):
         "inv_date": f.get("inv_date") or date.today().isoformat(),
         "due_date": f.get("due_date", ""),
         "client": f.get("client", "").strip(),
+        "email": f.get("email", "").strip(),
         "description": f.get("description", "").strip(),
         "subtotal": f.get("subtotal", "").strip(),
         "extra": f.get("extra", "").strip(),
@@ -301,10 +336,16 @@ def save_invoice(kind, data, inv_id=None, refresh_profile=False, status=None, pd
                 n = ref_number(tcfg, data["ref"])
                 if n is not None:
                     tcfg["next_ref"] = max(int(tcfg.get("next_ref") or 1), n + 1)
-                db.save_config(cfg, conn)
         else:
             sets = ", ".join(f"{k}=?" for k in fields)
             conn.execute(f"UPDATE invoices SET {sets} WHERE id=?", [*fields.values(), inv_id])
+        if not data.get("manual"):
+            # a payment term typed on an invoice is offered on later ones too
+            terms = (data.get(TERMS_KEY.get(kind, "")) or "").strip()
+            known = [t.lower() for t in cfg["global"]["payment_terms"]]
+            if terms and terms.lower() not in known:
+                cfg["global"]["payment_terms"].append(terms)
+            db.save_config(cfg, conn)
         if remove_pdf:
             conn.execute("DELETE FROM attachments WHERE invoice_id=?", (inv_id,))
         if pdf:
@@ -445,6 +486,7 @@ def inject():
         "cfg": db.load_config(),
         "KINDS": KINDS,
         "KIND_ORDER": KIND_ORDER,
+        "TERMS_KEY": TERMS_KEY,
         "fmt_money": fmt_money,
         "fmt_date": fmt_date,
         "money": money,
@@ -579,10 +621,19 @@ def invoice_new(kind):
     source = None
     if request.args.get("from"):
         src = db.get_invoice(request.args.get("from", type=int) or 0)
-        if src and src["kind"] == kind and not src["data"].get("manual"):
-            source = src["data"]
+        if src and src["kind"] == kind:
+            source = dict(src["data"])
+            if source.get("manual"):
+                # an invoice added from a PDF only has the customer's name/address
+                addr = KINDS[kind]["addresses"]
+                key = addr[0][0] if addr else "company"
+                source = {key: source.get("address") or src["client"] or "",
+                          "email": source.get("email", "")}
+            source.pop("hire_start", None)
+            source.pop("hire_end", None)
     return render_template("form.html", kind=kind, data=blank_data(kind, cfg, source),
-                           inv=None, suggestions=item_suggestions(kind))
+                           inv=None, suggestions=item_suggestions(kind), emails=known_emails(),
+                           duplicated=bool(source))
 
 
 @app.route("/<kind>/add", methods=["GET", "POST"])
@@ -724,7 +775,7 @@ def invoice_edit(inv_id):
         flash("Invoice updated.", "ok")
         return redirect(url_for("invoice_view", inv_id=inv_id))
     return render_template("form.html", kind=inv["kind"], data=inv["data"], inv=inv,
-                           suggestions=item_suggestions(inv["kind"]))
+                           suggestions=item_suggestions(inv["kind"]), emails=known_emails())
 
 
 @app.route("/<kind>/preview", methods=["POST"])
@@ -877,6 +928,7 @@ def settings():
                     statuses.append(required)
             g["statuses"] = statuses
             g["tags"] = lines(request.form.get("tags"))
+            g["payment_terms"] = lines(request.form.get("payment_terms"))
             db.save_config(cfg, conn)
         flash("Settings saved.", "ok")
         return redirect(url_for("settings"))

@@ -28,11 +28,13 @@
   </div>
   {% for k in KIND_ORDER %}
   {% set s = sections[k] %}
-  <a class="kpi" href="{{ url_for('invoice_list', kind=k, status='Paid') }}" style="--c: {{ colours[k] }}">
-    <span class="value">{{ fmt_money(s.paid, cur) }}</span>
-    <span class="label"><span class="dot"></span>{{ cfg.types[k].label }} paid</span>
-    <span class="note">{{ fmt_money(s.outstanding, cur) }} outstanding · {{ s.count }} invoice{{ '' if s.count == 1 else 's' }}</span>
-  </a>
+  <div class="kpi split" style="--c: {{ colours[k] }}">
+    <a class="kpi-main" href="{{ url_for('invoice_list', kind=k) }}" title="All {{ cfg.types[k].label|lower }} invoices">
+      <span class="value">{{ fmt_money(s.paid, cur) }}</span>
+      <span class="label"><span class="dot"></span>{{ cfg.types[k].label }} paid</span>
+    </a>
+    <a class="note" href="{{ url_for('invoice_list', kind=k, status='Unpaid') }}" title="Unpaid {{ cfg.types[k].label|lower }} invoices">{{ fmt_money(s.outstanding, cur) }} outstanding · {{ s.count }} invoice{{ '' if s.count == 1 else 's' }}</a>
+  </div>
   {% endfor %}
   {% set overdue = sections.values()|sum(attribute='overdue') %}
   <div class="kpi" style="--c: var(--critical)">

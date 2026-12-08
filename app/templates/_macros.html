@@ -37,6 +37,7 @@
       <td class="hide-sm">{{ tag_chips(inv) }}</td>
       <td class="num nowrap">
         <a class="btn ghost small" href="{{ url_for('invoice_edit', inv_id=inv.id) }}">Edit</a>
+        <a class="btn ghost small" href="{{ url_for('invoice_new', kind=inv.kind, **{'from': inv.id}) }}" title="New invoice for the same customer">Duplicate</a>
         {% if not inv.data.manual or inv.data.has_pdf %}
         <a class="btn ghost small" href="{{ url_for('invoice_pdf', inv_id=inv.id, download=1) }}">PDF</a>
         {% endif %}

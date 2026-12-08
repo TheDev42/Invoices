@@ -71,6 +71,22 @@ def init_db():
         conn.executescript(SCHEMA)
     finally:
         conn.close()
+    migrate_config()
+
+
+def migrate_config():
+    """One-off upgrades to a stored config. Payment terms became a list in
+    settings; when that happens, sales invoices switch to "Before Dispatch"."""
+    with transaction() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key='config'").fetchone()
+        if not row:
+            return
+        stored = json.loads(row["value"])
+        if "payment_terms" in (stored.get("global") or {}):
+            return
+        cfg = merge_config(stored)
+        cfg["types"]["sales"]["defaults"]["terms"] = "Before Dispatch"
+        save_config(cfg, conn)
 
 
 def now():
